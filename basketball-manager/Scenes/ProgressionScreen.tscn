@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://progrssn01b"]
+
+[ext_resource type="Script" path="res://Scripts/ProgressionScreen.cs" id="1_prog01"]
+
+[node name="ProgressionScreen" type="Control"]
+script = ExtResource("1_prog01")

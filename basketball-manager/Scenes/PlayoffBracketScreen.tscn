@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://plyofbkt01b"]
+
+[ext_resource type="Script" path="res://Scripts/PlayoffBracketScreen.cs" id="1_pbkt01"]
+
+[node name="PlayoffBracketScreen" type="Control"]
+script = ExtResource("1_pbkt01")

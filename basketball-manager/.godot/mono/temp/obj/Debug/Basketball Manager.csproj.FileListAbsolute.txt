@@ -1,0 +1,17 @@
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\bin\Debug\Basketball Manager.deps.json
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\bin\Debug\Basketball Manager.runtimeconfig.json
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\bin\Debug\Basketball Manager.dll
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\bin\Debug\Basketball Manager.pdb
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\bin\Debug\GodotSharp.dll
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\bin\Debug\GodotSharpEditor.dll
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\obj\Debug\Basketball Manager.csproj.AssemblyReference.cache
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\obj\Debug\Basketball Manager.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\obj\Debug\Basketball Manager.AssemblyInfoInputs.cache
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\obj\Debug\Basketball Manager.AssemblyInfo.cs
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\obj\Debug\Basketball Manager.csproj.CoreCompileInputs.cache
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\obj\Debug\Basketba.9C84FF08.Up2Date
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\obj\Debug\Basketball Manager.dll
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\obj\Debug\refint\Basketball Manager.dll
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\obj\Debug\Basketball Manager.pdb
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\obj\Debug\Basketball Manager.genruntimeconfig.cache
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\obj\Debug\ref\Basketball Manager.dll

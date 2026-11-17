@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://seasnsumm01b"]
+
+[ext_resource type="Script" path="res://Scripts/SeasonSummaryScreen.cs" id="1_ssum01"]
+
+[node name="SeasonSummaryScreen" type="Control"]
+script = ExtResource("1_ssum01")

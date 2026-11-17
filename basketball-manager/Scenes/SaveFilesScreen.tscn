@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://savefiles01b"]
+
+[ext_resource type="Script" path="res://Scripts/SaveFilesScreen.cs" id="1_svf01"]
+
+[node name="SaveFilesScreen" type="Control"]
+script = ExtResource("1_svf01")

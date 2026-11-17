@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://chmpnshp01b"]
+
+[ext_resource type="Script" path="res://Scripts/ChampionshipScreen.cs" id="1_chmp01"]
+
+[node name="ChampionshipScreen" type="Control"]
+script = ExtResource("1_chmp01")

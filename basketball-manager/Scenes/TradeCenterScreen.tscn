@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://tradectr001b"]
+
+[ext_resource type="Script" path="res://Scripts/TradeCenterScreen.cs" id="1_trd01"]
+
+[node name="TradeCenterScreen" type="Control"]
+script = ExtResource("1_trd01")

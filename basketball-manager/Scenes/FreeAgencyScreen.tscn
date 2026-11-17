@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://freeagcy01b"]
+
+[ext_resource type="Script" path="res://Scripts/FreeAgencyScreen.cs" id="1_fagc01"]
+
+[node name="FreeAgencyScreen" type="Control"]
+script = ExtResource("1_fagc01")

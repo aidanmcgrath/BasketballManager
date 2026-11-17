@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://retrmnt001b"]
+
+[ext_resource type="Script" path="res://Scripts/RetirementScreen.cs" id="1_ret01"]
+
+[node name="RetirementScreen" type="Control"]
+script = ExtResource("1_ret01")

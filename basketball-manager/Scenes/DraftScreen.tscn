@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://draft001b"]
+
+[ext_resource type="Script" path="res://Scripts/DraftScreen.cs" id="1_drft01"]
+
+[node name="DraftScreen" type="Control"]
+script = ExtResource("1_drft01")

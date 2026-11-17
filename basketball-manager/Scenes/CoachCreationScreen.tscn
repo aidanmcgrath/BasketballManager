@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://cchcreate01b"]
+
+[ext_resource type="Script" path="res://Scripts/CoachCreationScreen.cs" id="1_ccre01"]
+
+[node name="CoachCreationScreen" type="Control"]
+script = ExtResource("1_ccre01")

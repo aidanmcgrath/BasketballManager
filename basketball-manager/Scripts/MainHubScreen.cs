@@ -1,0 +1,98 @@
+using System.Globalization;
+using System.Linq;
+using Godot;
+
+public partial class MainHubScreen : BaseScreen
+{
+	private Team _team = null!;
+	private Season _season = null!;
+
+	public override void _Ready()
+	{
+		// Normally a game is in progress already. The fallbacks let this scene be run on its own with F6.
+		var league = GameSession.League ?? GameSession.StartNewGame();
+		_team = GameSession.SelectedTeam ??= league.Teams[0];
+		_season = league.Season;
+
+		GetNode<Label>("%DateLabel").Text =
+			_season.CurrentDate.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture);
+		GetNode<Label>("%SeasonLabel").Text = $"{_season.DisplayName} Regular Season  ·  {_team.FullName}";
+
+		BuildNextGameCard();
+
+		GetNode<Button>("%ScheduleButton").Pressed += () => ChangeScreen("ScheduleScreen");
+		GetNode<Button>("%GameStrategyButton").Pressed += () => ChangeScreen("GameStrategyScreen");
+		GetNode<Button>("%ViewRosterButton").Pressed += () => ChangeScreen("RosterScreen");
+	}
+
+	private void BuildNextGameCard()
+	{
+		var card = GetNode<PanelContainer>("%NextGameCard");
+		card.AddThemeStyleboxOverride("panel", UiTheme.CreateBox(
+			UiTheme.PopupBackground, cornerRadius: 10, paddingHorizontal: 32, paddingVertical: 24, border: UiTheme.Border));
+
+		var content = new VBoxContainer();
+		content.AddThemeConstantOverride("separation", 14);
+		card.AddChild(content);
+
+		var game = _season.NextGameFor(_team);
+		if (game is null)
+		{
+			content.AddChild(UiTheme.CreateLabel("The regular season is complete.", 24, alignment: HorizontalAlignment.Center));
+			return;
+		}
+
+		int gameNumber = _season.GamesFor(_team).TakeWhile(g => g != game).Count() + 1;
+		bool isHome = game.IsHome(_team);
+		var opponent = game.OpponentOf(_team);
+		string gameDate = game.Date.ToString("dddd, MMMM d", CultureInfo.InvariantCulture);
+
+		content.AddChild(UiTheme.CreateLabel("NEXT GAME", 16, UiTheme.Accent, HorizontalAlignment.Center));
+		content.AddChild(UiTheme.CreateLabel(
+			$"{gameDate}  ·  Game {gameNumber} of {ScheduleGenerator.GamesPerTeam}",
+			18, UiTheme.MutedText, HorizontalAlignment.Center));
+
+		// "Rockets vs Lakers" at home, "Rockets @ Lakers" on the road.
+		var matchup = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+		matchup.AddThemeConstantOverride("separation", 20);
+		matchup.AddChild(CreateTeamBlock(_team));
+		matchup.AddChild(UiTheme.CreateLabel(isHome ? "vs" : "@", 30, UiTheme.MutedText, HorizontalAlignment.Center));
+		matchup.AddChild(CreateTeamBlock(opponent));
+		content.AddChild(matchup);
+
+		content.AddChild(UiTheme.CreateLabel(
+			isHome ? "Home game" : $"Away game in {opponent.City}",
+			16, UiTheme.MutedText, HorizontalAlignment.Center));
+
+		var simulateButton = new Button
+		{
+			Text = "Simulate Game",
+			CustomMinimumSize = new Vector2(280, 56),
+			SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+		};
+		simulateButton.AddThemeFontSizeOverride("font_size", 24);
+		simulateButton.Pressed += OnSimulateGamePressed;
+		content.AddChild(simulateButton);
+	}
+
+	/// <summary>A block in the team's colors showing city and team name.</summary>
+	private static Control CreateTeamBlock(Team team)
+	{
+		var textColor = team.Colors.TextOnPrimary;
+
+		var block = new PanelContainer { CustomMinimumSize = new Vector2(260, 0) };
+		block.AddThemeStyleboxOverride("panel", UiTheme.CreateBox(
+			team.Colors.Primary, cornerRadius: 8, paddingHorizontal: 16, paddingVertical: 12, border: UiTheme.Border));
+
+		var text = new VBoxContainer();
+		text.AddThemeConstantOverride("separation", 0);
+		text.AddChild(UiTheme.CreateLabel(team.City, 16, textColor with { A = 0.85f }, HorizontalAlignment.Center));
+		text.AddChild(UiTheme.CreateLabel(team.Name, 26, textColor, HorizontalAlignment.Center));
+		block.AddChild(text);
+
+		return block;
+	}
+
+	// TODO: Run the game simulation, record the result and advance the date.
+	private void OnSimulateGamePressed() => GD.Print("Simulate Game: not implemented yet");
+}

@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://settings01b"]
+
+[ext_resource type="Script" path="res://Scripts/SettingsScreen.cs" id="1_set01"]
+
+[node name="SettingsScreen" type="Control"]
+script = ExtResource("1_set01")

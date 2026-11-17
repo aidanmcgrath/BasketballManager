@@ -1,0 +1,157 @@
+using System;
+using System.Linq;
+using Godot;
+
+/// <summary>A popup card showing a player's full bio, contract and ratings.</summary>
+public static class PlayerStatsPopup
+{
+	private const int PopupWidth = 580;
+
+	/// <summary>Opens the popup centered on screen. It removes itself when closed.</summary>
+	/// <param name="parent">Any node in the current scene; the popup is attached to it.</param>
+	/// <param name="team">Used to color the header; falls back to the accent color if null.</param>
+	public static PopupPanel Show(Node parent, Player player, Team? team = null)
+	{
+		var popup = new PopupPanel();
+		popup.AddThemeStyleboxOverride("panel",
+			UiTheme.CreateBox(UiTheme.PopupBackground, cornerRadius: 8, border: UiTheme.Border));
+
+		var content = new VBoxContainer { CustomMinimumSize = new Vector2(PopupWidth, 0) };
+		content.AddThemeConstantOverride("separation", 0);
+		popup.AddChild(content);
+
+		content.AddChild(BuildHeader(player, team));
+
+		var body = new MarginContainer();
+		foreach (var side in new[] { "left", "right", "top", "bottom" })
+			body.AddThemeConstantOverride($"margin_{side}", 20);
+		content.AddChild(body);
+
+		var bodyBox = new VBoxContainer();
+		bodyBox.AddThemeConstantOverride("separation", 12);
+		body.AddChild(bodyBox);
+
+		bodyBox.AddChild(BuildBio(player));
+		bodyBox.AddChild(new HSeparator());
+		bodyBox.AddChild(UiTheme.CreateLabel("Ratings", 20, UiTheme.Accent));
+		bodyBox.AddChild(BuildRatings(player));
+
+		var closeButton = new Button
+		{
+			Text = "Close",
+			CustomMinimumSize = new Vector2(140, 40),
+			SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter,
+		};
+		closeButton.Pressed += popup.Hide;
+		bodyBox.AddChild(closeButton);
+
+		parent.AddChild(popup);
+		popup.PopupHide += popup.QueueFree;
+		popup.PopupCentered();
+		return popup;
+	}
+
+	/// <summary>Name, position and overall on a bar in the team's color.</summary>
+	private static Control BuildHeader(Player player, Team? team)
+	{
+		var background = team?.Colors.Primary ?? UiTheme.Accent;
+		var textColor = TeamColors.GetReadableTextColor(background);
+
+		var header = new PanelContainer();
+		var style = UiTheme.CreateBox(background, paddingHorizontal: 20, paddingVertical: 14);
+		style.CornerRadiusTopLeft = style.CornerRadiusTopRight = 8;
+		header.AddThemeStyleboxOverride("panel", style);
+
+		var row = new HBoxContainer();
+		row.AddThemeConstantOverride("separation", 16);
+		header.AddChild(row);
+
+		var nameBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+		nameBox.AddThemeConstantOverride("separation", 0);
+		nameBox.AddChild(UiTheme.CreateLabel(player.FullName, 28, textColor));
+		string subtitle = team is null
+			? player.Position.DisplayName()
+			: $"{player.Position.DisplayName()}  ·  {team.FullName}";
+		nameBox.AddChild(UiTheme.CreateLabel(subtitle, 16, textColor with { A = 0.85f }));
+		row.AddChild(nameBox);
+
+		var overallBox = new VBoxContainer();
+		overallBox.AddThemeConstantOverride("separation", -4);
+		overallBox.AddChild(UiTheme.CreateLabel(player.Overall.ToString(), 40, textColor, HorizontalAlignment.Center));
+		overallBox.AddChild(UiTheme.CreateLabel("OVR", 14, textColor with { A = 0.85f }, HorizontalAlignment.Center));
+		row.AddChild(overallBox);
+
+		return header;
+	}
+
+	/// <summary>Age, experience, size and contract details in a two-column grid.</summary>
+	private static Control BuildBio(Player player)
+	{
+		string experience = player.IsRookie
+			? "Rookie"
+			: player.YearsOfExperience == 1 ? "1 year" : $"{player.YearsOfExperience} years";
+
+		var items = new (string Label, string Value)[]
+		{
+			("Age", player.Age.ToString()),
+			("Height", player.HeightDisplay),
+			("Experience", experience),
+			("Weight", $"{player.WeightPounds} lbs"),
+			("Salary", $"{player.SalaryDisplay} / yr"),
+			("Contract", $"{player.ContractDisplay} left"),
+		};
+
+		var grid = new GridContainer { Columns = 4 };
+		grid.AddThemeConstantOverride("h_separation", 16);
+		grid.AddThemeConstantOverride("v_separation", 6);
+		foreach (var (label, value) in items)
+		{
+			var key = UiTheme.CreateLabel(label, 16, UiTheme.MutedText);
+			key.CustomMinimumSize = new Vector2(100, 0);
+			grid.AddChild(key);
+
+			var valueLabel = UiTheme.CreateLabel(value, 16);
+			valueLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+			grid.AddChild(valueLabel);
+		}
+		return grid;
+	}
+
+	/// <summary>All 13 ratings in two columns, color-coded by value.</summary>
+	private static Control BuildRatings(Player player)
+	{
+		var types = Enum.GetValues<RatingType>();
+		int leftCount = (types.Length + 1) / 2;
+		var left = types.Take(leftCount).ToArray();
+		var right = types.Skip(leftCount).ToArray();
+
+		var grid = new GridContainer { Columns = 4 };
+		grid.AddThemeConstantOverride("h_separation", 16);
+		grid.AddThemeConstantOverride("v_separation", 4);
+
+		for (int i = 0; i < leftCount; i++)
+		{
+			AddRatingCells(grid, player, left[i]);
+			if (i < right.Length)
+				AddRatingCells(grid, player, right[i]);
+			else
+			{
+				grid.AddChild(new Control());
+				grid.AddChild(new Control());
+			}
+		}
+		return grid;
+	}
+
+	private static void AddRatingCells(GridContainer grid, Player player, RatingType type)
+	{
+		var name = UiTheme.CreateLabel(type.DisplayName(), 16, UiTheme.MutedText);
+		name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+		grid.AddChild(name);
+
+		int value = player.Ratings.Get(type);
+		var valueLabel = UiTheme.CreateLabel(value.ToString(), 16, UiTheme.RatingColor(value), HorizontalAlignment.Right);
+		valueLabel.CustomMinimumSize = new Vector2(36, 0);
+		grid.AddChild(valueLabel);
+	}
+}

@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://standngs01b"]
+
+[ext_resource type="Script" path="res://Scripts/StandingsScreen.cs" id="1_std01"]
+
+[node name="StandingsScreen" type="Control"]
+script = ExtResource("1_std01")

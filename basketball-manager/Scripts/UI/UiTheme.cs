@@ -1,0 +1,60 @@
+using Godot;
+
+/// <summary>Shared colors and small widget helpers so screens look consistent.</summary>
+public static class UiTheme
+{
+	public static readonly Color Background = new(0.08f, 0.09f, 0.12f);
+	public static readonly Color PopupBackground = new(0.11f, 0.12f, 0.16f);
+	public static readonly Color Accent = new(1f, 0.55f, 0.1f);
+	public static readonly Color Text = new(0.95f, 0.95f, 0.97f);
+	public static readonly Color MutedText = new(0.62f, 0.65f, 0.72f);
+	public static readonly Color RowEven = new(0.13f, 0.14f, 0.18f);
+	public static readonly Color RowOdd = new(0.10f, 0.11f, 0.15f);
+	public static readonly Color Border = new(1f, 1f, 1f, 0.12f);
+
+	/// <summary>Color for a 0-99 rating: gold for elite, green for good, fading to red for poor.</summary>
+	public static Color RatingColor(int rating) => rating switch
+	{
+		>= 90 => new Color(1f, 0.8f, 0.25f),
+		>= 80 => new Color(0.45f, 0.85f, 0.45f),
+		>= 70 => Text,
+		>= 60 => new Color(0.95f, 0.7f, 0.35f),
+		_ => new Color(0.95f, 0.4f, 0.4f),
+	};
+
+	public static Label CreateLabel(
+		string text,
+		int fontSize = 16,
+		Color? color = null,
+		HorizontalAlignment alignment = HorizontalAlignment.Left)
+	{
+		var label = new Label
+		{
+			Text = text,
+			HorizontalAlignment = alignment,
+			VerticalAlignment = VerticalAlignment.Center,
+		};
+		label.AddThemeFontSizeOverride("font_size", fontSize);
+		label.AddThemeColorOverride("font_color", color ?? Text);
+		return label;
+	}
+
+	public static StyleBoxFlat CreateBox(
+		Color background,
+		int cornerRadius = 0,
+		int paddingHorizontal = 0,
+		int paddingVertical = 0,
+		Color? border = null)
+	{
+		var style = new StyleBoxFlat { BgColor = background };
+		style.SetCornerRadiusAll(cornerRadius);
+		style.ContentMarginLeft = style.ContentMarginRight = paddingHorizontal;
+		style.ContentMarginTop = style.ContentMarginBottom = paddingVertical;
+		if (border is { } borderColor)
+		{
+			style.BorderColor = borderColor;
+			style.SetBorderWidthAll(1);
+		}
+		return style;
+	}
+}

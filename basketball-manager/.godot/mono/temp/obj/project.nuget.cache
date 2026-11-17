@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "dgSpecHash": "nG+3q/DdqnA=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\aeuge\\Projects\\BasketballManager\\basketball-manager\\Basketball Manager.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\aeuge\\.nuget\\packages\\godot.sourcegenerators\\4.6.2\\godot.sourcegenerators.4.6.2.nupkg.sha512",
+    "C:\\Users\\aeuge\\.nuget\\packages\\godotsharp\\4.6.2\\godotsharp.4.6.2.nupkg.sha512",
+    "C:\\Users\\aeuge\\.nuget\\packages\\godotsharpeditor\\4.6.2\\godotsharpeditor.4.6.2.nupkg.sha512"
+  ],
+  "logs": []
+}
