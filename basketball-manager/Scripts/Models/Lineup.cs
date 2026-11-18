@@ -21,20 +21,133 @@ public static class Lineup
 	/// </summary>
 	public const int MaxCoverMinutes = 36;
 
-	/// <summary>Sets a sensible starting rotation: at each position, the best players get the most minutes.</summary>
-	public static void AssignDefaultMinutes(Team team)
+	/// <summary>
+	/// Sets a sensible rotation: the best healthy player at each position starts (around 32 min) and the
+	/// next best backs up (around 16 min), with minutes shifted toward the higher-rated starters and backups.
+	/// Players injured on <paramref name="gameDate"/> get 0. If a position doesn't have enough healthy
+	/// players, its leftover minutes go to the best healthy players elsewhere (up to
+	/// <see cref="MaxCoverMinutes"/> each where possible), so the total is still 240.
+	/// </summary>
+	/// <param name="gameDate">Date of the game the rotation is for, or null to ignore injuries.</param>
+	public static void AssignDefaultMinutes(Team team, DateOnly? gameDate = null)
 	{
-		foreach (var positionGroup in team.Roster.GroupBy(p => p.Position))
+		foreach (var player in team.Roster)
+			player.AssignedMinutes = 0;
+
+		var healthy = team.Roster
+			.Where(p => gameDate is not { } date || !p.IsInjuredOn(date))
+			.OrderByDescending(p => p.Overall)
+			.ToList();
+
+		// Depth tiers: tier 0 = the best healthy player at each position (starters), tier 1 = the next best (bench).
+		var tiers = DefaultMinutesByDepth.Select(_ => new List<Player>()).ToList();
+		int leftover = 0;
+		foreach (var position in Enum.GetValues<Position>())
 		{
-			var depthChart = positionGroup.OrderByDescending(p => p.Overall).ToList();
-			for (int depth = 0; depth < depthChart.Count; depth++)
+			var depthChart = healthy.Where(p => p.Position == position).ToList();
+			for (int depth = 0; depth < DefaultMinutesByDepth.Length; depth++)
 			{
-				depthChart[depth].AssignedMinutes = depth < DefaultMinutesByDepth.Length
-					? DefaultMinutesByDepth[depth]
-					: 0;
+				if (depth < depthChart.Count)
+					tiers[depth].Add(depthChart[depth]);
+				else
+					leftover += DefaultMinutesByDepth[depth];
 			}
 		}
+
+		for (int depth = 0; depth < tiers.Count; depth++)
+			AssignTierMinutes(tiers[depth], DefaultMinutesByDepth[depth]);
+
+		leftover = AddAssignedMinutes(leftover, healthy, MaxCoverMinutes);
+		AddAssignedMinutes(leftover, healthy, Player.MaxMinutesPerGame);
 	}
+
+	/// <summary>Extra (or fewer) minutes per point of OVR above (or below) the average of the player's tier.</summary>
+	private const double MinutesPerOverallPoint = 0.5;
+
+	/// <summary>How far a player's minutes can move from their tier's base (e.g. starters 26-38, bench 10-22).</summary>
+	private const int MaxTierAdjustment = 6;
+
+	/// <summary>
+	/// Splits <paramref name="baseMinutes"/> x tier size among one depth tier (all starters, or all backups),
+	/// shifting minutes toward the stronger players: each gets the base, plus
+	/// <see cref="MinutesPerOverallPoint"/> per OVR point above the tier average (minus below it).
+	/// E.g. starters of 87/87/74/84/78 (avg 82) get about 35/35/28/33/30 instead of 32 each.
+	/// The tier's total is unchanged, so the rotation still adds up to 240.
+	/// </summary>
+	private static void AssignTierMinutes(List<Player> tier, int baseMinutes)
+	{
+		if (tier.Count == 0)
+			return;
+
+		int min = Math.Max(1, baseMinutes - MaxTierAdjustment);
+		int max = Math.Min(Player.MaxMinutesPerGame, baseMinutes + MaxTierAdjustment);
+		double averageOverall = tier.Average(p => p.Overall);
+
+		var targets = tier.ToDictionary(p => p,
+			p => Math.Clamp(baseMinutes + MinutesPerOverallPoint * (p.Overall - averageOverall), min, max));
+
+		// Round down, then hand out the remaining minutes to the largest fractions (higher OVR breaks ties).
+		foreach (var player in tier)
+			player.AssignedMinutes = (int)Math.Floor(targets[player]);
+
+		int remaining = baseMinutes * tier.Count - tier.Sum(p => p.AssignedMinutes);
+		var byFraction = tier
+			.OrderByDescending(p => targets[p] - Math.Floor(targets[p]))
+			.ThenByDescending(p => p.Overall)
+			.ToList();
+
+		// Clamping can leave the total a few minutes off; keep adding to the strongest (or taking from
+		// the weakest) players within the limits until it's exact.
+		var strongestFirst = tier.OrderByDescending(p => p.Overall).ToList();
+		var weakestFirst = Enumerable.Reverse(strongestFirst).ToList();
+		bool first = true;
+		while (remaining != 0)
+		{
+			var order = first ? byFraction : remaining > 0 ? strongestFirst : weakestFirst;
+			first = false;
+			bool changed = false;
+			foreach (var player in order)
+			{
+				if (remaining > 0 && player.AssignedMinutes < max)
+				{
+					player.AssignedMinutes++;
+					remaining--;
+					changed = true;
+				}
+				else if (remaining < 0 && player.AssignedMinutes > min)
+				{
+					player.AssignedMinutes--;
+					remaining++;
+					changed = true;
+				}
+				if (remaining == 0)
+					break;
+			}
+			if (!changed)
+				break;
+		}
+	}
+
+	/// <summary>Hands out <paramref name="needed"/> minutes to players in order, each up to <paramref name="cap"/>. Returns what's left.</summary>
+	private static int AddAssignedMinutes(int needed, IEnumerable<Player> candidates, int cap)
+	{
+		foreach (var player in candidates)
+		{
+			if (needed == 0)
+				break;
+			int added = Math.Min(Math.Max(0, cap - player.AssignedMinutes), needed);
+			player.AssignedMinutes += added;
+			needed -= added;
+		}
+		return needed;
+	}
+
+	/// <summary>
+	/// Players who are injured on <paramref name="gameDate"/> but still have minutes assigned.
+	/// The user's team can't play a game until this is empty.
+	/// </summary>
+	public static List<Player> InjuredWithMinutes(Team team, DateOnly gameDate) =>
+		team.Roster.Where(p => p.AssignedMinutes > 0 && p.IsInjuredOn(gameDate)).ToList();
 
 	/// <summary>
 	/// Minutes each player will actually play in a game on <paramref name="date"/>.

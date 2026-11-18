@@ -121,28 +121,63 @@ public partial class MainHubScreen : BaseScreen
 			$"{opponent.Name}: {opponent.OffensiveStrategy.DisplayName()} offense  ·  {opponent.DefensiveStrategy.DisplayName()} defense",
 			16, UiTheme.Text, HorizontalAlignment.Center));
 
+		// No game can be played while an injured player still has minutes in the rotation.
+		var injuredWithMinutes = Lineup.InjuredWithMinutes(_team, game.Date);
+		bool blocked = injuredWithMinutes.Count > 0;
+		if (blocked)
+		{
+			string names = string.Join(", ", injuredWithMinutes.Select(p => p.ShortName));
+			string verb = injuredWithMinutes.Count == 1 ? "is injured but still has" : "are injured but still have";
+			var warning = UiTheme.CreateLabel(
+				$"{names} {verb} minutes. Update the rotation in Game Strategy before playing.",
+				16, UiTheme.Injury, HorizontalAlignment.Center);
+			warning.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+			content.AddChild(warning);
+		}
+
 		var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
 		buttons.AddThemeConstantOverride("separation", 16);
 		content.AddChild(buttons);
 
-		var simulateButton = new Button { Text = "Simulate Game", CustomMinimumSize = new Vector2(260, 56) };
+		var simulateButton = new Button { Text = "Simulate Game", CustomMinimumSize = new Vector2(260, 56), Disabled = blocked };
 		simulateButton.AddThemeFontSizeOverride("font_size", 24);
 		simulateButton.Pressed += OnSimulateGamePressed;
 		buttons.AddChild(simulateButton);
 
-		var skipButton = new Button { Text = "Skip Forward", CustomMinimumSize = new Vector2(200, 56) };
+		var skipButton = new Button { Text = "Skip Forward", CustomMinimumSize = new Vector2(200, 56), Disabled = blocked };
 		skipButton.AddThemeFontSizeOverride("font_size", 20);
 		skipButton.Pressed += () => SkipForwardPopup.Show(this, _season, _team, OnSkipForwardChosen);
 		buttons.AddChild(skipButton);
+
+		if (blocked)
+		{
+			var fixButton = new Button { Text = "Fix Rotation", CustomMinimumSize = new Vector2(200, 56) };
+			fixButton.AddThemeFontSizeOverride("font_size", 20);
+			fixButton.Pressed += () => ChangeScreen("GameStrategyScreen");
+			buttons.AddChild(fixButton);
+		}
 	}
 
-	/// <summary>Simulates everything through the chosen date, then updates the hub. No results popup.</summary>
+	/// <summary>
+	/// Simulates everything through the chosen date, then updates the hub. No results popup,
+	/// but any injuries or recoveries (or an early stop for an injured player with minutes) are reported.
+	/// </summary>
 	private void OnSkipForwardChosen(DateOnly endDate)
 	{
-		GameSession.SimulateThrough(endDate);
+		if (!GameSession.CanSimulateNextGame)
+			return;
+
+		var result = GameSession.SimulateThrough(endDate);
 		GameSession.AutoSave();
 		Refresh();
+
+		if (result.StoppedForInjury || !result.Injuries.IsEmpty)
+			ShowInjuryReport(result.Injuries, result.StoppedForInjury, result.GamesPlayed);
 	}
+
+	private void ShowInjuryReport(InjuryReport report, bool stoppedForInjury, int gamesPlayed) =>
+		InjuryReportPopup.Show(this, report, _team, stoppedForInjury, gamesPlayed,
+			() => ChangeScreen("GameStrategyScreen"));
 
 	/// <summary>A block in the team's colors showing city and team name.</summary>
 	private static Control CreateTeamBlock(Team team)
@@ -162,16 +197,15 @@ public partial class MainHubScreen : BaseScreen
 		return block;
 	}
 
+	/// <summary>
+	/// Plays the next game and opens the game summary screen. If the offense or defense is rated "Bad"
+	/// against this opponent, the assistant coach's warning screen comes first.
+	/// </summary>
 	private void OnSimulateGamePressed()
 	{
-		var game = GameSession.SimulateNextGame();
-		if (game is null)
-			return;
-		GameSession.AutoSave();
-
-		// Rebuild the hub (new date, next opponent) after this button's signal finishes,
-		// since the rebuild removes the button that was just pressed.
-		Callable.From(Refresh).CallDeferred();
-		GameResultPopup.Show(this, game, _team);
+		if (StrategyWarningScreen.BuildWarning(_team, _season) is not null)
+			ChangeScreen("StrategyWarningScreen");
+		else
+			PlayNextGame();
 	}
 }

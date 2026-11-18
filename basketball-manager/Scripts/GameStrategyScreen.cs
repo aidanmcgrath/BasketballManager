@@ -24,6 +24,7 @@ public partial class GameStrategyScreen : BaseScreen
 
 	private Team _team = null!;
 	private Label _totalMinutesLabel = null!;
+	private Label _injuryWarning = null!;
 	private Button _backButton = null!;
 
 	private Season _season = null!;
@@ -38,6 +39,7 @@ public partial class GameStrategyScreen : BaseScreen
 		_season = league.Season;
 
 		SetUpHeader();
+		BuildAutoAssignButton();
 		BuildColumnHeaders();
 		BuildPlayerRows();
 		BuildStrategyPanels();
@@ -75,17 +77,39 @@ public partial class GameStrategyScreen : BaseScreen
 		};
 	}
 
+	/// <summary>Date of the next game; injuries are judged against it (a player may heal before then).</summary>
+	private System.DateOnly NextGameDate => _season.NextGameFor(_team)?.Date ?? UiTheme.GameDate;
+
+	/// <summary>Auto-assign button, placed next to the minutes total.</summary>
+	private void BuildAutoAssignButton()
+	{
+		var button = new Button
+		{
+			Text = "Auto-assign",
+			CustomMinimumSize = new Vector2(130, 0),
+			TooltipText = "Give the best healthy players at each position the most minutes (32 / 16). Injured players get 0.",
+		};
+		button.AddThemeFontSizeOverride("font_size", 16);
+		button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+		button.Pressed += () =>
+		{
+			Lineup.AssignDefaultMinutes(_team, NextGameDate);
+			BuildPlayerRows();
+			UpdateTotalMinutes();
+		};
+
+		var totalPanel = GetNode<PanelContainer>("%TotalMinutesPanel");
+		var header = totalPanel.GetParent();
+		header.AddChild(button);
+		header.MoveChild(button, totalPanel.GetIndex());
+		((HBoxContainer)header).AddThemeConstantOverride("separation", 10);
+	}
+
 	private void BuildColumnHeaders()
 	{
-		var today = UiTheme.GameDate;
-		if (_team.Roster.Any(p => p.IsInjuredOn(today) && p.AssignedMinutes > 0))
-		{
-			var note = UiTheme.CreateLabel(
-				$"Injured players sit out. Their minutes go to healthy teammates at the same position (up to {Lineup.MaxCoverMinutes} min each).",
-				14, UiTheme.MutedText);
-			note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-			GetNode<VBoxContainer>("%ColumnHeaders").AddChild(note);
-		}
+		_injuryWarning = UiTheme.CreateLabel("", 14, UiTheme.Injury);
+		_injuryWarning.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+		GetNode<VBoxContainer>("%ColumnHeaders").AddChild(_injuryWarning);
 
 		var header = new PanelContainer();
 		header.AddThemeStyleboxOverride("panel", CreateRowStyle(new Color(0, 0, 0, 0)));
@@ -178,9 +202,9 @@ public partial class GameStrategyScreen : BaseScreen
 		var nameCell = new HBoxContainer();
 		nameCell.AddThemeConstantOverride("separation", 8);
 		nameCell.AddChild(UiTheme.CreateLabel(player.ShortName, FontSize));
-		var today = UiTheme.GameDate;
-		if (player.IsInjuredOn(today))
-			nameCell.AddChild(UiTheme.CreateInjuryTag(player.Injury!, today));
+		var gameDate = NextGameDate;
+		if (player.IsInjuredOn(gameDate))
+			nameCell.AddChild(UiTheme.CreateInjuryTag(player.Injury!, gameDate));
 
 		return BuildCells(
 			nameCell,
@@ -239,13 +263,10 @@ public partial class GameStrategyScreen : BaseScreen
 		}
 
 		var opponent = nextGame.OpponentOf(_team);
-		var opponentMinutes = Lineup.GetGameMinutes(opponent, gameDate);
-
-		// Their defense's matchup advantage against each of our offenses is our disadvantage.
 		var offenseMatchup = offenseFit.Keys.ToDictionary(s => s,
-			s => -DefensiveStrategies.MatchupPoints(opponent.DefensiveStrategy, s, myMinutes));
+			s => StrategyMatchup.OffensePoints(_team, s, opponent, gameDate));
 		var defenseMatchup = defenseFit.Keys.ToDictionary(s => s,
-			s => DefensiveStrategies.MatchupPoints(s, opponent.OffensiveStrategy, opponentMinutes));
+			s => StrategyMatchup.DefensePoints(s, opponent, gameDate));
 
 		_offensePanel.Refresh(offenseFit, offenseMatchup, $"vs {opponent.Abbreviation}'s {opponent.DefensiveStrategy.DisplayName()}");
 		_defensePanel.Refresh(defenseFit, defenseMatchup, $"vs {opponent.Abbreviation}'s {opponent.OffensiveStrategy.DisplayName()} offense");
@@ -259,7 +280,7 @@ public partial class GameStrategyScreen : BaseScreen
 			>= 1.0 => "Great",
 			>= 0.3 => "Good",
 			> -0.3 => "Neutral",
-			> -1.0 => "Poor",
+			> StrategyMatchup.BadThreshold => "Poor",
 			_ => "Bad",
 		};
 		string value = points.ToString("+0.0;-0.0;0.0", System.Globalization.CultureInfo.InvariantCulture);
@@ -270,13 +291,13 @@ public partial class GameStrategyScreen : BaseScreen
 	{
 		>= 0.3 => MinutesOkColor,
 		> -0.3 => UiTheme.Text,
-		> -1.0 => UiTheme.Accent,
+		> StrategyMatchup.BadThreshold => UiTheme.Accent,
 		_ => UiTheme.Injury,
 	};
 
 	/// <summary>
 	/// A strategy picker: six toggle buttons (2 x 3), then the selected option's description,
-	/// roster fit, and matchup against the next opponent. A ★ marks the best overall option.
+	/// roster fit, and matchup against the next opponent. A ★ marks the best roster fit.
 	/// </summary>
 	private sealed class StrategyPanel<T> where T : struct, System.Enum
 	{
@@ -338,9 +359,9 @@ public partial class GameStrategyScreen : BaseScreen
 			System.Collections.Generic.IReadOnlyDictionary<T, double>? matchup,
 			string matchupContext)
 		{
-			// The ★ marks the best overall option (roster fit + matchup).
-			double Total(T option) => fit[option] + (matchup?[option] ?? 0);
-			var best = _buttons.Keys.OrderByDescending(Total).First();
+			// The ★ marks the option that suits this roster best on average (roster fit only;
+			// the matchup against the next opponent is shown separately and doesn't count).
+			var best = _buttons.Keys.OrderByDescending(option => fit[option]).First();
 
 			foreach (var (option, button) in _buttons)
 				button.Text = option.Equals(best) ? $"{_name(option)}  ★" : _name(option);
@@ -401,6 +422,13 @@ public partial class GameStrategyScreen : BaseScreen
 			? $"Total: {total} / {Lineup.TeamMinutesPerGame} min"
 			: $"Total: {total} / {Lineup.TeamMinutesPerGame} min  ·  must be exactly {Lineup.TeamMinutesPerGame} to leave";
 		_totalMinutesLabel.AddThemeColorOverride("font_color", valid ? MinutesOkColor : UiTheme.Accent);
+
+		// Injured players can't play; the hub won't simulate until their minutes are 0.
+		var injured = Lineup.InjuredWithMinutes(_team, NextGameDate);
+		_injuryWarning.Visible = injured.Count > 0;
+		_injuryWarning.Text = injured.Count == 0 ? "" :
+			$"Injured players can't play: set {string.Join(", ", injured.Select(p => p.ShortName))} to 0 minutes " +
+			"(or use Auto-assign) before the next game.";
 
 		// Fit depends on who plays and for how long, so keep it current as sliders move.
 		RefreshStrategyPanels();

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 /// <summary>Holds state for the current game that needs to survive scene changes.</summary>
@@ -49,6 +50,37 @@ public static class GameSession
 	}
 
 	/// <summary>
+	/// Players on the user's team who are injured for their next game but still have minutes assigned.
+	/// The next game can't be played until this is empty (the user must take them out of the rotation).
+	/// </summary>
+	public static List<Player> InjuredPlayersWithMinutes()
+	{
+		if (League is null || SelectedTeam is null)
+			return new List<Player>();
+		var next = League.Season.NextGameFor(SelectedTeam);
+		return next is null ? new List<Player>() : Lineup.InjuredWithMinutes(SelectedTeam, next.Date);
+	}
+
+	/// <summary>True if the user's next game can be played (no injured player has minutes).</summary>
+	public static bool CanSimulateNextGame =>
+		League is not null && SelectedTeam is not null
+		&& League.Season.NextGameFor(SelectedTeam) is not null
+		&& InjuredPlayersWithMinutes().Count == 0;
+
+	/// <summary>
+	/// Plays the user team's next game (see <see cref="SimulateNextGame(Random?)"/>) and reports
+	/// the team's new injuries and recoveries. Returns null (and plays nothing) if the season is over
+	/// or an injured player still has minutes.
+	/// </summary>
+	public static Game? SimulateNextGame(out InjuryReport report, Random? random = null)
+	{
+		var tracker = StartInjuryTracking();
+		var game = CanSimulateNextGame ? SimulateNextGame(random) : null;
+		report = tracker.Finish(game is null ? Array.Empty<Game>() : new[] { game });
+		return game;
+	}
+
+	/// <summary>
 	/// Plays the user team's next game, along with every other league game up to that date.
 	/// Then plays the rest of the league's games up to the day before the user's following game
 	/// and moves the calendar to that day, so the league is always caught up to the current date.
@@ -82,38 +114,96 @@ public static class GameSession
 		return userGame;
 	}
 
+	/// <summary>Outcome of skipping forward several games.</summary>
+	/// <param name="GamesPlayed">How many of the user team's games were played.</param>
+	/// <param name="StoppedForInjury">
+	/// True if simulation stopped before <c>endDate</c> because an injured player still has minutes
+	/// (the user has to fix the rotation before the next game).
+	/// </param>
+	/// <param name="Injuries">The user team's new injuries and recoveries.</param>
+	public record SkipResult(int GamesPlayed, bool StoppedForInjury, InjuryReport Injuries);
+
 	/// <summary>
 	/// Plays every game (the user's and the rest of the league's) through <paramref name="endDate"/>,
 	/// recording results, stats and injuries exactly as single-game simulation does.
 	/// Afterwards the calendar sits on the user's next game day, or the day after
 	/// <paramref name="endDate"/> if their next game is later than that.
+	///
+	/// Stops early, on the day of the user's next game, if one of their injured players still has
+	/// minutes assigned for it.
 	/// </summary>
-	/// <returns>How many of the user team's games were played.</returns>
-	public static int SimulateThrough(DateOnly endDate, Random? random = null)
+	public static SkipResult SimulateThrough(DateOnly endDate, Random? random = null)
 	{
 		if (League is null || SelectedTeam is null)
 			throw new InvalidOperationException("Start a game and pick a team before simulating.");
 
 		var season = League.Season;
-		int userGamesPlayed = 0;
+		var tracker = StartInjuryTracking();
+		var userGames = new List<Game>();
+		bool stopped = false;
 
 		while (season.NextGameFor(SelectedTeam) is { } next && next.Date <= endDate)
 		{
-			SimulateNextGame(random);
-			userGamesPlayed++;
+			if (Lineup.InjuredWithMinutes(SelectedTeam, next.Date).Count > 0)
+			{
+				stopped = true;
+				break;
+			}
+			userGames.Add(SimulateNextGame(random)!);
 		}
 
-		// The user may have no games in the last days of the period; the league still plays them.
-		SimulateGamesThrough(season, endDate, random);
-
-		if (season.NextGameFor(SelectedTeam) is not null)
+		if (!stopped)
 		{
-			var dayAfter = endDate.AddDays(1);
-			if (dayAfter > season.CurrentDate)
-				season.CurrentDate = dayAfter;
+			// The user may have no games in the last days of the period; the league still plays them.
+			SimulateGamesThrough(season, endDate, random);
+
+			if (season.NextGameFor(SelectedTeam) is not null)
+			{
+				var dayAfter = endDate.AddDays(1);
+				if (dayAfter > season.CurrentDate)
+					season.CurrentDate = dayAfter;
+			}
 		}
 
-		return userGamesPlayed;
+		return new SkipResult(userGames.Count, stopped, tracker.Finish(userGames));
+	}
+
+	/// <summary>Remembers who is injured for the user's next game, so recoveries can be reported afterwards.</summary>
+	private static InjuryTracker StartInjuryTracking()
+	{
+		var team = SelectedTeam!;
+		var season = League!.Season;
+		var date = season.NextGameFor(team)?.Date ?? season.CurrentDate;
+		return new InjuryTracker(team, season, InjuryReport.InjuredOn(team, date));
+	}
+
+	private sealed class InjuryTracker
+	{
+		private readonly Team _team;
+		private readonly Season _season;
+		private readonly HashSet<Player> _injuredBefore;
+
+		public InjuryTracker(Team team, Season season, HashSet<Player> injuredBefore)
+		{
+			_team = team;
+			_season = season;
+			_injuredBefore = injuredBefore;
+		}
+
+		/// <param name="userGames">The user's games that were played.</param>
+		public InjuryReport Finish(IEnumerable<Game> userGames)
+		{
+			var nextDate = _season.NextGameFor(_team)?.Date ?? _season.CurrentDate;
+			var report = new InjuryReport { NextGameDate = nextDate };
+
+			report.NewInjuries.AddRange(userGames
+				.SelectMany(g => g.Injuries)
+				.Where(i => _team.Roster.Contains(i.Player)));
+
+			var injuredNow = InjuryReport.InjuredOn(_team, nextDate);
+			report.Recovered.AddRange(_injuredBefore.Where(p => !injuredNow.Contains(p)).OrderByDescending(p => p.Overall));
+			return report;
+		}
 	}
 
 	private static void SimulateGamesThrough(Season season, DateOnly lastDate, Random? random)

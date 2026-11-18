@@ -12,18 +12,18 @@ public static class InjurySimulator
 	/// Injury chance per game at a given number of minutes played (including overtime).
 	/// Values between points are blended linearly, so one extra minute never causes a big jump.
 	///
-	///   ~5 min: 0.5%   ~15 min: 1%   ~25 min: 2%   ~35 min: 3.5%   ~42 min: 8%   48+ min: 15%
+	///   ~5 min: 0.25%   ~15 min: 0.5%   ~25 min: 1%   ~35 min: 1.75%   ~42 min: 4%   48+ min: 7.5%
 	/// </summary>
 	private static readonly (int Minutes, double Chance)[] RiskCurve =
 	{
-		(0, 0.000),
-		(1, 0.004),
-		(5, 0.005),
-		(15, 0.010),
-		(25, 0.020),
-		(35, 0.035),
-		(42, 0.080),
-		(48, 0.150),
+		(0, 0.0000),
+		(1, 0.0020),
+		(5, 0.0025),
+		(15, 0.0050),
+		(25, 0.0100),
+		(35, 0.0175),
+		(42, 0.0400),
+		(48, 0.0750),
 	};
 
 	/// <summary>Chance (0-1) that a player who played <paramref name="minutes"/> gets injured in that game.</summary>

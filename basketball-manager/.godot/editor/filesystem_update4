@@ -27,3 +27,5 @@ res://Scripts/Managers/PlayoffManager.cs
 res://Scripts/PlayoffBracketScreen.cs
 res://Scripts/ContractExtensionScreen.cs
 res://Scripts/TeamWelcomeScreen.cs
+res://Scripts/GameResultScreen.cs
+res://Scripts/StrategyWarningScreen.cs
