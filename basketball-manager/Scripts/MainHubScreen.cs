@@ -28,6 +28,7 @@ public partial class MainHubScreen : BaseScreen
 		GetNode<Button>("%ScheduleButton").Pressed += () => ChangeScreen("ScheduleScreen");
 		GetNode<Button>("%GameStrategyButton").Pressed += () => ChangeScreen("GameStrategyScreen");
 		GetNode<Button>("%ViewRosterButton").Pressed += () => ChangeScreen("RosterScreen");
+		GetNode<Button>("%StandingsButton").Pressed += () => ChangeScreen("StandingsScreen");
 	}
 
 	/// <summary>Updates the date and next-game card to match the current state of the season.</summary>

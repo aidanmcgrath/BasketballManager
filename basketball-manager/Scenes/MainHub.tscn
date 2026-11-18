@@ -92,3 +92,10 @@ custom_minimum_size = Vector2(240, 52)
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "View Roster"
+
+[node name="StandingsButton" type="Button" parent="MarginContainer/VBoxContainer/NavButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Standings"
