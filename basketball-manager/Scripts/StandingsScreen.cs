@@ -46,8 +46,8 @@ public partial class StandingsScreen : BaseScreen
 
 		table.AddChild(UiTheme.CreateLabel($"{conference} Conference", 20, UiTheme.Accent));
 		table.AddChild(BuildRow(new Color(0, 0, 0, 0), null,
-			Cell("#", RankWidth, UiTheme.MutedText),
-			Cell("Team", 0, UiTheme.MutedText, HorizontalAlignment.Left),
+			Cell("", RankWidth, UiTheme.MutedText),
+			Cell("", 0, UiTheme.MutedText, HorizontalAlignment.Left),
 			Cell("W-L", RecordWidth, UiTheme.MutedText),
 			Cell("PCT", PctWidth, UiTheme.MutedText),
 			Cell("GB", BehindWidth, UiTheme.MutedText)));
