@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Basketball Manager")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e1465e6688d0f9025c4494ab22cbd9410f7534b2")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+6786b298f0f2ba5bd1966cb02cdc34fcaf518f20")]
 [assembly: System.Reflection.AssemblyProductAttribute("Basketball Manager")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Basketball Manager")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

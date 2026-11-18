@@ -338,20 +338,12 @@ public partial class GameStrategyScreen : BaseScreen
 			System.Collections.Generic.IReadOnlyDictionary<T, double>? matchup,
 			string matchupContext)
 		{
+			// The ★ marks the best overall option (roster fit + matchup).
 			double Total(T option) => fit[option] + (matchup?[option] ?? 0);
 			var best = _buttons.Keys.OrderByDescending(Total).First();
 
 			foreach (var (option, button) in _buttons)
-			{
 				button.Text = option.Equals(best) ? $"{_name(option)}  ★" : _name(option);
-
-				string tooltip = $"{_description(option)}\n\nRoster fit: {ValueText(fit[option])}";
-				if (matchup is not null)
-					tooltip += $"\nMatchup {matchupContext}: {ValueText(matchup[option])}\nOverall: {ValueText(Total(option))}";
-				if (option.Equals(best))
-					tooltip += matchup is not null ? "\n★ Best choice for this matchup" : "\n★ Best fit for your current rotation";
-				button.TooltipText = tooltip;
-			}
 
 			var selected = _getSelected();
 			_descriptionLabel.Text = _description(selected);
