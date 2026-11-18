@@ -29,3 +29,5 @@ res://Scripts/ContractExtensionScreen.cs
 res://Scripts/TeamWelcomeScreen.cs
 res://Scripts/GameResultScreen.cs
 res://Scripts/StrategyWarningScreen.cs
+res://Scripts/PlayoffIntroScreen.cs
+res://Scripts/CoachConversationScreen.cs

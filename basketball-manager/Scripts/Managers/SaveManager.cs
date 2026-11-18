@@ -105,7 +105,7 @@ public static class SaveManager
 		var file = new SaveFile
 		{
 			Version = SaveVersion,
-			Coach = new CoachData { FirstName = coach.FirstName, LastName = coach.LastName },
+			Coach = new CoachData { FirstName = coach.FirstName, LastName = coach.LastName, HasSeenPlayoffIntro = coach.HasSeenPlayoffIntro },
 			UserTeam = userTeam.Abbreviation,
 			SeasonStartYear = season.StartYear,
 			CurrentDate = season.CurrentDate,
@@ -116,16 +116,9 @@ public static class SaveManager
 				DefensiveStrategy = team.DefensiveStrategy,
 				Players = team.Roster.Select(p => ToData(p, playerIds[p])).ToList(),
 			}).ToList(),
-			Games = season.Games.Select(game => new GameData
-			{
-				Date = game.Date,
-				Home = game.HomeTeam.Abbreviation,
-				Away = game.AwayTeam.Abbreviation,
-				OvertimePeriods = game.OvertimePeriods,
-				HomeLines = game.HomeStats?.Players.Select(l => ToData(l, playerIds)).ToList(),
-				AwayLines = game.AwayStats?.Players.Select(l => ToData(l, playerIds)).ToList(),
-				Injuries = game.Injuries.Count == 0 ? null : game.Injuries.Select(i => ToData(i, playerIds[i.Player])).ToList(),
-			}).ToList(),
+			Games = season.Games.Select(game => ToData(game, playerIds)).ToList(),
+			// Only played postseason games are stored; the bracket is rebuilt from the standings and these results.
+			PlayoffGames = season.Playoffs?.AllGames.Where(g => g.IsPlayed).Select(game => ToData(game, playerIds)).ToList(),
 		};
 
 		WriteAtomically(SavePath(slot), JsonSerializer.Serialize(file, JsonOptions));
@@ -139,6 +132,17 @@ public static class SaveManager
 		File.WriteAllText(temp, contents);
 		File.Move(temp, path, overwrite: true);
 	}
+
+	private static GameData ToData(Game game, Dictionary<Player, int> playerIds) => new()
+	{
+		Date = game.Date,
+		Home = game.HomeTeam.Abbreviation,
+		Away = game.AwayTeam.Abbreviation,
+		OvertimePeriods = game.OvertimePeriods,
+		HomeLines = game.HomeStats?.Players.Select(l => ToData(l, playerIds)).ToList(),
+		AwayLines = game.AwayStats?.Players.Select(l => ToData(l, playerIds)).ToList(),
+		Injuries = game.Injuries.Count == 0 ? null : game.Injuries.Select(i => ToData(i, playerIds[i.Player])).ToList(),
+	};
 
 	private static PlayerData ToData(Player p, int id) => new()
 	{
@@ -206,15 +210,7 @@ public static class SaveManager
 		foreach (var gameData in file.Games)
 		{
 			var game = new Game(gameData.Date, teams[gameData.Home], teams[gameData.Away]);
-			if (gameData.HomeLines is not null && gameData.AwayLines is not null)
-			{
-				game.RecordResult(
-					new TeamGameStats(game.HomeTeam, gameData.HomeLines.Select(l => FromData(l, players)).ToList()),
-					new TeamGameStats(game.AwayTeam, gameData.AwayLines.Select(l => FromData(l, players)).ToList()),
-					gameData.OvertimePeriods);
-			}
-			if (gameData.Injuries is not null)
-				game.Injuries.AddRange(gameData.Injuries.Select(i => FromData(i, players[i.PlayerId])));
+			ApplyResult(game, gameData, players);
 			games.Add(game);
 		}
 
@@ -222,9 +218,54 @@ public static class SaveManager
 		foreach (var game in season.Games.Where(g => g.IsPlayed))
 			season.RecordGameStats(game);
 
+		if (file.PlayoffGames is not null && season.IsRegularSeasonComplete)
+			season.Playoffs = RebuildPlayoffs(season, file.PlayoffGames, players);
+
 		var league = new League(teams.Values.ToList(), season);
-		var coach = new Coach(file.Coach.FirstName, file.Coach.LastName);
+		var coach = new Coach(file.Coach.FirstName, file.Coach.LastName) { HasSeenPlayoffIntro = file.Coach.HasSeenPlayoffIntro };
 		return new LoadedGame(league, teams[file.UserTeam], coach);
+	}
+
+	/// <summary>Stores a saved result (box scores and injuries) on a game, if it was played.</summary>
+	private static void ApplyResult(Game game, GameData data, Dictionary<int, Player> players)
+	{
+		if (data.HomeLines is not null && data.AwayLines is not null)
+		{
+			game.RecordResult(
+				new TeamGameStats(game.HomeTeam, data.HomeLines.Select(l => FromData(l, players)).ToList()),
+				new TeamGameStats(game.AwayTeam, data.AwayLines.Select(l => FromData(l, players)).ToList()),
+				data.OvertimePeriods);
+		}
+		if (data.Injuries is not null)
+			game.Injuries.AddRange(data.Injuries.Select(i => FromData(i, players[i.PlayerId])));
+	}
+
+	/// <summary>
+	/// Recreates the postseason from the final standings, then replays the saved results in order:
+	/// each scheduled game is matched to its saved result, which unlocks the next games, and so on.
+	/// </summary>
+	private static Playoffs RebuildPlayoffs(Season season, List<GameData> saved, Dictionary<int, Player> players)
+	{
+		var playoffs = Playoffs.Create(season);
+		var remaining = saved.ToList();
+
+		bool progress = true;
+		while (progress && remaining.Count > 0)
+		{
+			progress = false;
+			foreach (var game in playoffs.UnplayedGames.ToList())
+			{
+				var data = remaining.FirstOrDefault(d => d.Date == game.Date
+					&& d.Home == game.HomeTeam.Abbreviation && d.Away == game.AwayTeam.Abbreviation);
+				if (data is null)
+					continue;
+				ApplyResult(game, data, players);
+				remaining.Remove(data);
+				progress = true;
+			}
+			playoffs.Advance();
+		}
+		return playoffs;
 	}
 
 	private static Player FromData(PlayerData d)
@@ -274,12 +315,16 @@ public static class SaveManager
 		public DateOnly CurrentDate { get; set; }
 		public List<TeamData> Teams { get; set; } = new();
 		public List<GameData> Games { get; set; } = new();
+
+		/// <summary>Played play-in and playoff games, or null before the postseason (older saves don't have it).</summary>
+		public List<GameData>? PlayoffGames { get; set; }
 	}
 
 	private class CoachData
 	{
 		public string FirstName { get; set; } = "";
 		public string LastName { get; set; } = "";
+		public bool HasSeenPlayoffIntro { get; set; }
 	}
 
 	private class TeamData

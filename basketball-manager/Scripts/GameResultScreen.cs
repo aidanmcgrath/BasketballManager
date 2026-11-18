@@ -58,8 +58,11 @@ public partial class GameResultScreen : BaseScreen
 		var header = new PanelContainer();
 		header.AddThemeStyleboxOverride("panel",
 			UiTheme.CreateBox(_team.Colors.Primary, cornerRadius: 6, paddingHorizontal: 12, paddingVertical: 8));
+		// Postseason games also say which round and game, e.g. "Conference Finals · Game 3".
+		var playoffs = GameSession.League?.Season.Playoffs;
+		string round = playoffs?.Describe(game) is { } description ? $"  ·  {description}" : "";
 		header.AddChild(UiTheme.CreateLabel(
-			$"{final}  ·  {game.Date.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture)}",
+			$"{final}{round}  ·  {game.Date.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture)}",
 			24, _team.Colors.TextOnPrimary, HorizontalAlignment.Center));
 		content.AddChild(header);
 
@@ -67,9 +70,10 @@ public partial class GameResultScreen : BaseScreen
 		content.AddChild(BuildScoreboard(game));
 		bool userWon = game.Winner == _team;
 		var opponent = game.OpponentOf(_team);
-		content.AddChild(UiTheme.CreateLabel(
-			userWon ? $"{_team.Name} beat the {opponent.Name}" : $"{_team.Name} lose to the {opponent.Name}",
-			20, userWon ? WinColor : LossColor, HorizontalAlignment.Center));
+		string result = userWon ? $"{_team.Name} beat the {opponent.Name}" : $"{_team.Name} lose to the {opponent.Name}";
+		if (playoffs is not null && PostseasonNote(playoffs, game) is { } note)
+			result += $"  ·  {note}";
+		content.AddChild(UiTheme.CreateLabel(result, 20, userWon ? WinColor : LossColor, HorizontalAlignment.Center));
 
 		// --- Body: team stats on the left; Player of the Game and injuries on the right ---
 		var body = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
@@ -120,8 +124,36 @@ public partial class GameResultScreen : BaseScreen
 
 		var continueButton = new Button { Text = "Continue", CustomMinimumSize = new Vector2(200, 48) };
 		continueButton.AddThemeFontSizeOverride("font_size", 19);
-		continueButton.Pressed += () => Leave("MainHub");
+		// After the last game of the Finals, Continue goes to the champion.
+		continueButton.Pressed += () => Leave(playoffs?.IsComplete == true ? "ChampionshipScreen" : "MainHub");
 		footer.AddChild(continueButton);
+	}
+
+	/// <summary>
+	/// What a postseason result means: the series score ("Celtics lead series 3-1"), or for the play-in,
+	/// e.g. "Celtics clinch the 7 seed" / "Celtics are eliminated" / "Celtics play again for the 8 seed".
+	/// </summary>
+	private string? PostseasonNote(Playoffs playoffs, Game game)
+	{
+		if (playoffs.SeriesOf(game) is { } series)
+		{
+			if (series.Round == PlayoffRound.Finals && series.Winner is { } champion)
+				return $"{champion.Name} win the NBA Finals {series.WinsFor(champion)}-{series.WinsFor(series.Loser!)}!";
+			return series.StatusText;
+		}
+
+		if (playoffs.PlayInGameOf(game) is not { } playIn || game.Winner is not { } winner)
+			return null;
+		var loser = game.OpponentOf(winner);
+		return playIn.Type switch
+		{
+			PlayInGameType.SevenVsEight when loser == _team => $"{_team.Name} get one more chance for the 8 seed",
+			PlayInGameType.SevenVsEight => $"{winner.Name} clinch the 7 seed",
+			PlayInGameType.NineVsTen when loser == _team => $"{_team.Name} are eliminated",
+			PlayInGameType.NineVsTen => $"{winner.Name} advance to the 8th seed game",
+			_ when loser == _team => $"{_team.Name} are eliminated",
+			_ => $"{winner.Name} clinch the 8 seed",
+		};
 	}
 
 	private void Leave(string screen)

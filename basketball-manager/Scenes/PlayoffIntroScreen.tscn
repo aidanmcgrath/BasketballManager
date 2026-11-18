@@ -1,0 +1,109 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/PlayoffIntroScreen.cs" id="1_pint01"]
+
+[node name="PlayoffIntroScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_pint01")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.08, 0.09, 0.12, 1)
+
+[node name="MarginContainer" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 0
+
+[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeaderBar" type="PanelContainer" parent="MarginContainer/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="MarginContainer/VBoxContainer/HeaderBar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "Welcome"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Body" type="HBoxContainer" parent="MarginContainer/VBoxContainer"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 24
+
+[node name="CoachImage" type="TextureRect" parent="MarginContainer/VBoxContainer/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.8
+expand_mode = 1
+stretch_mode = 5
+
+[node name="DialogueColumn" type="VBoxContainer" parent="MarginContainer/VBoxContainer/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 1
+
+[node name="SpeechBubble" type="PanelContainer" parent="MarginContainer/VBoxContainer/Body/DialogueColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="BubbleContent" type="VBoxContainer" parent="MarginContainer/VBoxContainer/Body/DialogueColumn/SpeechBubble"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="NameTag" type="Label" parent="MarginContainer/VBoxContainer/Body/DialogueColumn/SpeechBubble/BubbleContent"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.55, 0.1, 1)
+theme_override_font_sizes/font_size = 22
+text = "Assistant Coach Johnson"
+
+[node name="MessageLabel" type="Label" parent="MarginContainer/VBoxContainer/Body/DialogueColumn/SpeechBubble/BubbleContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 150)
+layout_mode = 2
+theme_override_font_sizes/font_size = 21
+text = "Welcome!"
+autowrap_mode = 3
+
+[node name="Footer" type="HBoxContainer" parent="MarginContainer/VBoxContainer/Body/DialogueColumn/SpeechBubble/BubbleContent"]
+layout_mode = 2
+
+[node name="ProgressLabel" type="Label" parent="MarginContainer/VBoxContainer/Body/DialogueColumn/SpeechBubble/BubbleContent/Footer"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.62, 0.65, 0.72, 1)
+theme_override_font_sizes/font_size = 16
+text = "1 / 4"
+vertical_alignment = 1
+
+[node name="ContinueButton" type="Button" parent="MarginContainer/VBoxContainer/Body/DialogueColumn/SpeechBubble/BubbleContent/Footer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Continue"

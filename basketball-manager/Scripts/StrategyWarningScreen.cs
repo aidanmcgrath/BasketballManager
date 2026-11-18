@@ -26,7 +26,7 @@ public partial class StrategyWarningScreen : BaseScreen
 		bubbleStyle.BorderColor = UiTheme.Accent;
 		GetNode<PanelContainer>("%SpeechBubble").AddThemeStyleboxOverride("panel", bubbleStyle);
 
-		GetNode<Label>("%NameTag").Text = TeamWelcomeScreen.AssistantCoachName;
+		GetNode<Label>("%NameTag").Text = CoachConversationScreen.AssistantCoachName;
 		GetNode<TextureRect>("%CoachImage").Texture = GD.Load<Texture2D>("res://Scripts/Assets/AssistantCoachConfused.png");
 
 		// Nothing to warn about (e.g. run on its own): say so rather than show an empty bubble.
@@ -48,7 +48,7 @@ public partial class StrategyWarningScreen : BaseScreen
 	/// </summary>
 	public static string? BuildWarning(Team team, Season season)
 	{
-		if (season.NextGameFor(team) is not { } game)
+		if (season.UpcomingGameFor(team) is not { } game)
 			return null;
 
 		var opponent = game.OpponentOf(team);

@@ -39,6 +39,7 @@ public static class GameSession
 		SelectedTeam = loaded.UserTeam;
 		Coach = loaded.Coach;
 		SaveSlot = slot;
+		EnsurePlayoffsStarted();
 	}
 
 	/// <summary>Saves the current game to its slot. Does nothing until the game is fully set up.</summary>
@@ -57,14 +58,14 @@ public static class GameSession
 	{
 		if (League is null || SelectedTeam is null)
 			return new List<Player>();
-		var next = League.Season.NextGameFor(SelectedTeam);
+		var next = League.Season.UpcomingGameFor(SelectedTeam);
 		return next is null ? new List<Player>() : Lineup.InjuredWithMinutes(SelectedTeam, next.Date);
 	}
 
 	/// <summary>True if the user's next game can be played (no injured player has minutes).</summary>
 	public static bool CanSimulateNextGame =>
 		League is not null && SelectedTeam is not null
-		&& League.Season.NextGameFor(SelectedTeam) is not null
+		&& League.Season.UpcomingGameFor(SelectedTeam) is not null
 		&& InjuredPlayersWithMinutes().Count == 0;
 
 	/// <summary>
@@ -84,8 +85,9 @@ public static class GameSession
 	/// Plays the user team's next game, along with every other league game up to that date.
 	/// Then plays the rest of the league's games up to the day before the user's following game
 	/// and moves the calendar to that day, so the league is always caught up to the current date.
+	/// Works the same way for play-in and playoff games. Once the regular season ends, the playoffs are set up.
 	/// </summary>
-	/// <returns>The user's game that was just played, or null if their season is already over.</returns>
+	/// <returns>The user's game that was just played, or null if they have no game to play.</returns>
 	public static Game? SimulateNextGame(Random? random = null)
 	{
 		if (League is null || SelectedTeam is null)
@@ -94,7 +96,7 @@ public static class GameSession
 		var season = League.Season;
 		var userGame = season.NextGameFor(SelectedTeam);
 		if (userGame is null)
-			return null;
+			return SimulateNextPlayoffGame(random);
 
 		SimulateGamesThrough(season, userGame.Date, random);
 
@@ -106,12 +108,101 @@ public static class GameSession
 		}
 		else
 		{
-			// The user's season is over: finish the rest of the league's schedule too.
+			// The user's regular season is over: finish the rest of the league's schedule too.
 			SimulateGamesThrough(season, DateOnly.MaxValue, random);
 			season.CurrentDate = season.Games.Count > 0 ? season.Games[^1].Date : userGame.Date;
+			EnsurePlayoffsStarted(random);
 		}
 
 		return userGame;
+	}
+
+	// ---------------------------------------------------------------------
+	// Playoffs
+	// ---------------------------------------------------------------------
+
+	/// <summary>
+	/// Once every regular-season game is played, sets up the play-in and playoffs from the final standings,
+	/// then plays any postseason games that come before the user's first one (e.g. a 1 seed waits for the play-in).
+	/// </summary>
+	public static void EnsurePlayoffsStarted(Random? random = null)
+	{
+		if (League is not { } league || !league.Season.IsRegularSeasonComplete || league.Season.Playoffs is not null)
+			return;
+
+		league.Season.Playoffs = Playoffs.Create(league.Season);
+		CatchUpPlayoffs(random);
+	}
+
+	/// <summary>
+	/// Plays the user's next play-in or playoff game, plus every other postseason game through that day,
+	/// then keeps the rest of the postseason caught up to the user's following game.
+	/// </summary>
+	private static Game? SimulateNextPlayoffGame(Random? random)
+	{
+		var season = League!.Season;
+		if (season.Playoffs is not { } playoffs || playoffs.NextGameFor(SelectedTeam!) is not { } userGame)
+			return null;
+
+		SimulatePlayoffsThrough(playoffs, userGame.Date, random);
+		season.CurrentDate = userGame.Date;
+		CatchUpPlayoffs(random);
+		return userGame;
+	}
+
+	/// <summary>
+	/// While the user is still alive but their next game doesn't exist yet (their opponent is still being decided),
+	/// plays other postseason games day by day. Then plays everything before the user's next game and moves the
+	/// calendar to it.
+	/// </summary>
+	private static void CatchUpPlayoffs(Random? random)
+	{
+		var season = League!.Season;
+		var team = SelectedTeam;
+		if (season.Playoffs is not { } playoffs || team is null)
+			return;
+
+		while (playoffs.IsAlive(team) && playoffs.NextGameFor(team) is null)
+		{
+			if (!SimulateNextPlayoffDay(playoffs, random))
+				break;
+		}
+
+		if (playoffs.NextGameFor(team) is { } next)
+		{
+			SimulatePlayoffsThrough(playoffs, next.Date.AddDays(-1), random);
+			season.CurrentDate = next.Date;
+		}
+	}
+
+	/// <summary>Plays every remaining postseason game, through the end of the Finals.</summary>
+	public static void SimulateRestOfPlayoffs(Random? random = null)
+	{
+		if (League?.Season.Playoffs is not { } playoffs)
+			return;
+		while (SimulateNextPlayoffDay(playoffs, random)) { }
+		if (playoffs.AllGames.Where(g => g.IsPlayed).Select(g => (DateOnly?)g.Date).Max() is { } last)
+			League.Season.CurrentDate = last;
+	}
+
+	/// <summary>Plays all postseason games on or before <paramref name="lastDate"/>, including ones created along the way.</summary>
+	private static void SimulatePlayoffsThrough(Playoffs playoffs, DateOnly lastDate, Random? random)
+	{
+		while (playoffs.UnplayedGames.FirstOrDefault() is { } next && next.Date <= lastDate)
+			SimulateNextPlayoffDay(playoffs, random);
+	}
+
+	/// <summary>Plays every postseason game on the earliest day with games left. Returns false if there are none.</summary>
+	private static bool SimulateNextPlayoffDay(Playoffs playoffs, Random? random)
+	{
+		if (playoffs.UnplayedGames.FirstOrDefault() is not { } first)
+			return false;
+
+		foreach (var game in playoffs.UnplayedGames.Where(g => g.Date == first.Date).ToList())
+			GameSimulator.Simulate(game, random);
+		// Postseason stats are kept out of the regular-season totals.
+		playoffs.Advance();
+		return true;
 	}
 
 	/// <summary>Outcome of skipping forward several games.</summary>
@@ -170,13 +261,14 @@ public static class GameSession
 		// The user may have no games in the last days of the period; the league still plays them.
 		SimulateGamesThrough(season, endDate, random);
 
-		if (season.NextGameFor(team) is { } upcoming)
+		if (season.UpcomingGameFor(team) is { } upcoming)
 		{
 			// Leave the rotation ready for the next game too, so the user isn't blocked when they return.
 			AutoAssignIfNeeded(upcoming.Date);
 
+			// (Once the playoffs have started, the calendar already sits on the user's next game.)
 			var dayAfter = endDate.AddDays(1);
-			if (dayAfter > season.CurrentDate)
+			if (season.Playoffs is null && dayAfter > season.CurrentDate)
 				season.CurrentDate = dayAfter;
 		}
 
@@ -188,7 +280,7 @@ public static class GameSession
 	{
 		var team = SelectedTeam!;
 		var season = League!.Season;
-		var date = season.NextGameFor(team)?.Date ?? season.CurrentDate;
+		var date = season.UpcomingGameFor(team)?.Date ?? season.CurrentDate;
 		return new InjuryTracker(team, season, InjuryReport.InjuredOn(team, date));
 	}
 
@@ -208,7 +300,7 @@ public static class GameSession
 		/// <param name="userGames">The user's games that were played.</param>
 		public InjuryReport Finish(IEnumerable<Game> userGames)
 		{
-			var nextDate = _season.NextGameFor(_team)?.Date ?? _season.CurrentDate;
+			var nextDate = _season.UpcomingGameFor(_team)?.Date ?? _season.CurrentDate;
 			var report = new InjuryReport { NextGameDate = nextDate };
 
 			report.NewInjuries.AddRange(userGames

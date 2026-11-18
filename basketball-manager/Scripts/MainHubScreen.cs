@@ -15,11 +15,17 @@ public partial class MainHubScreen : BaseScreen
 		_team = GameSession.SelectedTeam ??= league.Teams[0];
 		_season = league.Season;
 
-		string coach = GameSession.Coach is { } c ? $"  ·  Head Coach {c.FullName}" : "";
-		GetNode<Label>("%SeasonLabel").Text = $"{_season.DisplayName} Regular Season  ·  {_team.FullName}{coach}";
-
 		// Arriving at the hub (new game, after changing strategy, returning from any screen) saves the game.
+		GameSession.EnsurePlayoffsStarted();
 		GameSession.AutoSave();
+
+		// The first time the team makes the postseason, Coach Johnson explains how it works.
+		if (ShouldShowPlayoffIntro())
+		{
+			Callable.From(() => ChangeScreen("PlayoffIntroScreen")).CallDeferred();
+			return;
+		}
+
 		GetNode<PanelContainer>("%NextGameCard").AddThemeStyleboxOverride("panel", UiTheme.CreateBox(
 			UiTheme.PopupBackground, cornerRadius: 10, paddingHorizontal: 32, paddingVertical: 24, border: UiTheme.Border));
 
@@ -34,6 +40,8 @@ public partial class MainHubScreen : BaseScreen
 	/// <summary>Updates the date and next-game card to match the current state of the season.</summary>
 	private void Refresh()
 	{
+		string coach = GameSession.Coach is { } c ? $"  ·  Head Coach {c.FullName}" : "";
+		GetNode<Label>("%SeasonLabel").Text = $"{_season.PhaseName}  ·  {_team.FullName}{coach}";
 		GetNode<Label>("%DateLabel").Text =
 			_season.CurrentDate.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture);
 		UpdateRecord();
@@ -88,22 +96,36 @@ public partial class MainHubScreen : BaseScreen
 		content.AddThemeConstantOverride("separation", 14);
 		card.AddChild(content);
 
-		var game = _season.NextGameFor(_team);
+		var game = _season.UpcomingGameFor(_team);
 		if (game is null)
 		{
-			content.AddChild(UiTheme.CreateLabel("The regular season is complete.", 24, alignment: HorizontalAlignment.Center));
+			BuildPostseasonStatus(content);
 			return;
 		}
 
-		int gameNumber = _season.GamesFor(_team).TakeWhile(g => g != game).Count() + 1;
+		var playoffs = _season.Playoffs;
+		bool isPostseason = playoffs is not null;
 		bool isHome = game.IsHome(_team);
 		var opponent = game.OpponentOf(_team);
 		string gameDate = game.Date.ToString("dddd, MMMM d", CultureInfo.InvariantCulture);
 
-		content.AddChild(UiTheme.CreateLabel("NEXT GAME", 16, UiTheme.Accent, HorizontalAlignment.Center));
-		content.AddChild(UiTheme.CreateLabel(
-			$"{gameDate}  ·  Game {gameNumber} of {ScheduleGenerator.GamesPerTeam}",
-			18, UiTheme.MutedText, HorizontalAlignment.Center));
+		if (playoffs is not null)
+		{
+			// e.g. "CONFERENCE SEMIFINALS · GAME 3" and "Celtics lead series 2-0".
+			content.AddChild(UiTheme.CreateLabel((playoffs.Describe(game) ?? "Playoffs").ToUpperInvariant(), 16, UiTheme.Accent, HorizontalAlignment.Center));
+			string status = playoffs.SeriesOf(game) is { } series
+				? series.StatusText
+				: playoffs.PlayInGameOf(game) is { Type: PlayInGameType.SevenVsEight } ? "Winner is the 7 seed" : "Win or go home";
+			content.AddChild(UiTheme.CreateLabel($"{gameDate}  ·  {status}", 18, UiTheme.MutedText, HorizontalAlignment.Center));
+		}
+		else
+		{
+			int gameNumber = _season.GamesFor(_team).TakeWhile(g => g != game).Count() + 1;
+			content.AddChild(UiTheme.CreateLabel("NEXT GAME", 16, UiTheme.Accent, HorizontalAlignment.Center));
+			content.AddChild(UiTheme.CreateLabel(
+				$"{gameDate}  ·  Game {gameNumber} of {ScheduleGenerator.GamesPerTeam}",
+				18, UiTheme.MutedText, HorizontalAlignment.Center));
+		}
 
 		// "Rockets vs Lakers" at home, "Rockets @ Lakers" on the road.
 		var matchup = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
@@ -140,16 +162,21 @@ public partial class MainHubScreen : BaseScreen
 		buttons.AddThemeConstantOverride("separation", 16);
 		content.AddChild(buttons);
 
-		var simulateButton = new Button { Text = "Simulate Game", CustomMinimumSize = new Vector2(260, 56), Disabled = blocked };
+		var simulateButton = new Button { Text = isPostseason ? "Play Game" : "Simulate Game", CustomMinimumSize = new Vector2(260, 56), Disabled = blocked };
 		simulateButton.AddThemeFontSizeOverride("font_size", 24);
 		simulateButton.Pressed += OnSimulateGamePressed;
 		buttons.AddChild(simulateButton);
 
-		// Skip Forward stays available: it handles injuries itself with Auto-assign.
-		var skipButton = new Button { Text = "Skip Forward", CustomMinimumSize = new Vector2(200, 56) };
-		skipButton.AddThemeFontSizeOverride("font_size", 20);
-		skipButton.Pressed += () => SkipForwardPopup.Show(this, _season, _team, OnSkipForwardChosen);
-		buttons.AddChild(skipButton);
+		if (isPostseason)
+		{
+			// Every postseason game is coached one at a time, so there's no Skip Forward.
+			buttons.AddChild(CreateButton("View Bracket", () => ChangeScreen("PlayoffBracketScreen")));
+		}
+		else
+		{
+			// Skip Forward stays available: it handles injuries itself with Auto-assign.
+			buttons.AddChild(CreateButton("Skip Forward", () => SkipForwardPopup.Show(this, _season, _team, OnSkipForwardChosen)));
+		}
 
 		if (blocked)
 		{
@@ -168,6 +195,13 @@ public partial class MainHubScreen : BaseScreen
 	{
 		var result = GameSession.SimulateThrough(endDate);
 		GameSession.AutoSave();
+
+		// Reaching the postseason for the first time: Coach Johnson's intro comes first.
+		if (ShouldShowPlayoffIntro())
+		{
+			ChangeScreen("PlayoffIntroScreen");
+			return;
+		}
 		Refresh();
 
 		if (!result.Injuries.IsEmpty || result.RotationAutoAssigned)
@@ -203,5 +237,83 @@ public partial class MainHubScreen : BaseScreen
 			ChangeScreen("StrategyWarningScreen");
 		else
 			PlayNextGame();
+	}
+
+	private static Button CreateButton(string text, Action onPressed)
+	{
+		var button = new Button { Text = text, CustomMinimumSize = new Vector2(200, 56) };
+		button.AddThemeFontSizeOverride("font_size", 20);
+		button.Pressed += onPressed;
+		return button;
+	}
+
+	/// <summary>True the first time the user's team qualifies for the postseason (play-in or playoffs).</summary>
+	private bool ShouldShowPlayoffIntro() =>
+		_season.Playoffs is { } playoffs && playoffs.Qualified(_team)
+		&& GameSession.Coach is { HasSeenPlayoffIntro: false };
+
+	/// <summary>
+	/// The card when the user has no game to play in the postseason: they missed it, were knocked out,
+	/// or the champion has been crowned.
+	/// </summary>
+	private void BuildPostseasonStatus(VBoxContainer content)
+	{
+		var playoffs = _season.Playoffs;
+		if (playoffs is null)
+		{
+			content.AddChild(UiTheme.CreateLabel("The regular season is complete.", 24, alignment: HorizontalAlignment.Center));
+			return;
+		}
+
+		var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+		buttons.AddThemeConstantOverride("separation", 16);
+
+		if (playoffs.Champion is { } champion)
+		{
+			content.AddChild(UiTheme.CreateLabel($"{_season.StartYear + 1} NBA CHAMPIONS", 16, UiTheme.Accent, HorizontalAlignment.Center));
+			var block = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+			block.AddChild(CreateTeamBlock(champion));
+			content.AddChild(block);
+			content.AddChild(UiTheme.CreateLabel(
+				champion == _team ? $"Your {_team.Name} won it all!" : PostseasonOutcome(playoffs),
+				18, champion == _team ? UiTheme.Accent : UiTheme.MutedText, HorizontalAlignment.Center));
+			content.AddChild(buttons);
+			buttons.AddChild(CreateButton("View Champion", () => ChangeScreen("ChampionshipScreen")));
+			buttons.AddChild(CreateButton("View Bracket", () => ChangeScreen("PlayoffBracketScreen")));
+			return;
+		}
+
+		content.AddChild(UiTheme.CreateLabel("POSTSEASON", 16, UiTheme.Accent, HorizontalAlignment.Center));
+		content.AddChild(UiTheme.CreateLabel(PostseasonOutcome(playoffs), 22, UiTheme.Text, HorizontalAlignment.Center));
+		content.AddChild(UiTheme.CreateLabel("The rest of the postseason can be simulated straight through to the NBA Finals.",
+			16, UiTheme.MutedText, HorizontalAlignment.Center));
+		content.AddChild(buttons);
+
+		var simulate = CreateButton("Simulate Playoffs", OnSimulatePlayoffsPressed);
+		simulate.CustomMinimumSize = new Vector2(260, 56);
+		simulate.AddThemeFontSizeOverride("font_size", 24);
+		buttons.AddChild(simulate);
+		buttons.AddChild(CreateButton("View Bracket", () => ChangeScreen("PlayoffBracketScreen")));
+	}
+
+	/// <summary>e.g. "The Celtics missed the postseason (11th in the Eastern Conference)." or "...were eliminated in the First Round by the Heat."</summary>
+	private string PostseasonOutcome(Playoffs playoffs)
+	{
+		if (!playoffs.Qualified(_team))
+		{
+			int rank = _season.Standings(_team.Conference).FindIndex(r => r.Team == _team) + 1;
+			return $"The {_team.Name} missed the postseason ({Ordinal(rank)} in the {_team.Conference} Conference).";
+		}
+		if (playoffs.EliminationOf(_team) is { } elimination)
+			return $"The {_team.Name} were eliminated in the {elimination.Round.DisplayName()} by the {elimination.By.Name}.";
+		return $"The {_team.Name} are still alive.";
+	}
+
+	/// <summary>Plays out the whole postseason and shows the champion.</summary>
+	private void OnSimulatePlayoffsPressed()
+	{
+		GameSession.SimulateRestOfPlayoffs();
+		GameSession.AutoSave();
+		ChangeScreen("ChampionshipScreen");
 	}
 }

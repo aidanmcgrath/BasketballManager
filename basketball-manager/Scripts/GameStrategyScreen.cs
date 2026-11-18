@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 using Godot;
 
 public partial class GameStrategyScreen : BaseScreen
@@ -78,7 +78,7 @@ public partial class GameStrategyScreen : BaseScreen
 	}
 
 	/// <summary>Date of the next game; injuries are judged against it (a player may heal before then).</summary>
-	private System.DateOnly NextGameDate => _season.NextGameFor(_team)?.Date ?? UiTheme.GameDate;
+	private System.DateOnly NextGameDate => _season.UpcomingGameFor(_team)?.Date ?? UiTheme.GameDate;
 
 	/// <summary>Auto-assign button, placed next to the minutes total.</summary>
 	private void BuildAutoAssignButton()
@@ -246,7 +246,7 @@ public partial class GameStrategyScreen : BaseScreen
 		if (_offensePanel is null || _defensePanel is null)
 			return;
 
-		var nextGame = _season.NextGameFor(_team);
+		var nextGame = _season.UpcomingGameFor(_team);
 		var gameDate = nextGame?.Date ?? UiTheme.GameDate;
 		var myMinutes = Lineup.GetGameMinutes(_team, gameDate);
 

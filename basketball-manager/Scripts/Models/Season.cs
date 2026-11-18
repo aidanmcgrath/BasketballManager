@@ -52,8 +52,19 @@ public class Season
 	/// <summary>A team's games in date order.</summary>
 	public IEnumerable<Game> GamesFor(Team team) => Games.Where(g => g.Involves(team));
 
-	/// <summary>The team's next unplayed game, or null if their season is over.</summary>
+	/// <summary>The team's next unplayed regular-season game, or null if their regular season is over.</summary>
 	public Game? NextGameFor(Team team) => GamesFor(team).FirstOrDefault(g => !g.IsPlayed);
+
+	/// <summary>The postseason, or null until the regular season is over.</summary>
+	public Playoffs? Playoffs { get; set; }
+
+	public bool IsRegularSeasonComplete => Games.All(g => g.IsPlayed);
+
+	/// <summary>The team's next game of any kind: regular season, then play-in or playoffs. Null if there is none (yet).</summary>
+	public Game? UpcomingGameFor(Team team) => NextGameFor(team) ?? Playoffs?.NextGameFor(team);
+
+	/// <summary>e.g. "2026-27 Regular Season" or "2026-27 Playoffs".</summary>
+	public string PhaseName => Playoffs is null ? $"{DisplayName} Regular Season" : $"{DisplayName} Playoffs";
 
 	/// <summary>A team's record from its played games this season.</summary>
 	public TeamRecord RecordFor(Team team)
