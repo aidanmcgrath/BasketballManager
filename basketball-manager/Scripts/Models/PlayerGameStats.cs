@@ -24,6 +24,22 @@ public class PlayerGameStats
 	public int Rebounds => OffensiveRebounds + DefensiveRebounds;
 	public int Points => 2 * TwoPointersMade + 3 * ThreePointersMade + FreeThrowsMade;
 
+	/// <summary>
+	/// John Hollinger's Game Score: a one-number rating of a single-game performance
+	/// (roughly: 10 is an average game, 20+ is great, 40 is legendary). Personal fouls aren't tracked.
+	/// </summary>
+	public double GameScore =>
+		Points
+		+ 0.4 * FieldGoalsMade
+		- 0.7 * FieldGoalsAttempted
+		- 0.4 * (FreeThrowsAttempted - FreeThrowsMade)
+		+ 0.7 * OffensiveRebounds
+		+ 0.3 * DefensiveRebounds
+		+ Steals
+		+ 0.7 * Assists
+		+ 0.7 * Blocks
+		- Turnovers;
+
 	public PlayerGameStats(Player player)
 	{
 		Player = player;

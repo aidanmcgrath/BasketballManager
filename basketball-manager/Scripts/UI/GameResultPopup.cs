@@ -2,7 +2,7 @@ using System;
 using System.Globalization;
 using Godot;
 
-/// <summary>Popup shown after a simulated game: final score, team stats and each team's stat leaders.</summary>
+/// <summary>Popup shown after a simulated game: final score, team stats, the Player of the Game, and any injuries.</summary>
 public static class GameResultPopup
 {
 	private const int PopupWidth = 660;
@@ -58,23 +58,23 @@ public static class GameResultPopup
 		// --- Team stats ---
 		content.AddChild(new HSeparator());
 		var teamStats = CreateComparisonGrid(away.Team.Abbreviation, "Team Stats", home.Team.Abbreviation);
-		AddComparisonRow(teamStats, "Field Goals", Shooting(away.FieldGoalsMade, away.FieldGoalsAttempted), Shooting(home.FieldGoalsMade, home.FieldGoalsAttempted));
-		AddComparisonRow(teamStats, "3-Pointers", Shooting(away.ThreePointersMade, away.ThreePointersAttempted), Shooting(home.ThreePointersMade, home.ThreePointersAttempted));
-		AddComparisonRow(teamStats, "Free Throws", Shooting(away.FreeThrowsMade, away.FreeThrowsAttempted), Shooting(home.FreeThrowsMade, home.FreeThrowsAttempted));
-		AddComparisonRow(teamStats, "Rebounds", away.Rebounds.ToString(), home.Rebounds.ToString());
-		AddComparisonRow(teamStats, "Assists", away.Assists.ToString(), home.Assists.ToString());
-		AddComparisonRow(teamStats, "Turnovers", away.Turnovers.ToString(), home.Turnovers.ToString());
-		AddComparisonRow(teamStats, "Steals", away.Steals.ToString(), home.Steals.ToString());
-		AddComparisonRow(teamStats, "Blocks", away.Blocks.ToString(), home.Blocks.ToString());
+		AddShootingRow(teamStats, "Field Goals", away.FieldGoalsMade, away.FieldGoalsAttempted, home.FieldGoalsMade, home.FieldGoalsAttempted);
+		AddShootingRow(teamStats, "3-Pointers", away.ThreePointersMade, away.ThreePointersAttempted, home.ThreePointersMade, home.ThreePointersAttempted);
+		AddShootingRow(teamStats, "Free Throws", away.FreeThrowsMade, away.FreeThrowsAttempted, home.FreeThrowsMade, home.FreeThrowsAttempted);
+		AddCountRow(teamStats, "Rebounds", away.Rebounds, home.Rebounds);
+		AddCountRow(teamStats, "Assists", away.Assists, home.Assists);
+		AddCountRow(teamStats, "Turnovers", away.Turnovers, home.Turnovers, higherIsBetter: false);
+		AddCountRow(teamStats, "Steals", away.Steals, home.Steals);
+		AddCountRow(teamStats, "Blocks", away.Blocks, home.Blocks);
 		content.AddChild(teamStats);
 
-		// --- Leaders ---
-		content.AddChild(new HSeparator());
-		var leaders = CreateComparisonGrid("", "Leaders", "");
-		AddComparisonRow(leaders, "Points", LeaderText(away, s => s.Points), LeaderText(home, s => s.Points));
-		AddComparisonRow(leaders, "Rebounds", LeaderText(away, s => s.Rebounds), LeaderText(home, s => s.Rebounds));
-		AddComparisonRow(leaders, "Assists", LeaderText(away, s => s.Assists), LeaderText(home, s => s.Assists));
-		content.AddChild(leaders);
+		// --- Player of the Game ---
+		if (game.PlayerOfTheGame is { } star)
+		{
+			content.AddChild(new HSeparator());
+			content.AddChild(UiTheme.CreateLabel("Player of the Game", RowFontSize, UiTheme.Accent, HorizontalAlignment.Center));
+			content.AddChild(BuildPlayerOfTheGame(star, game.TeamOf(star)));
+		}
 
 		// --- Injuries (only if someone got hurt) ---
 		if (game.Injuries.Count > 0)
@@ -159,11 +159,55 @@ public static class GameResultPopup
 		return grid;
 	}
 
-	private static void AddComparisonRow(GridContainer grid, string label, string awayValue, string homeValue)
+	/// <summary>A shooting row showing just the percentages (e.g. "46.6%"); the higher percentage is better.</summary>
+	private static void AddShootingRow(GridContainer grid, string label, int awayMade, int awayAttempted, int homeMade, int homeAttempted)
 	{
-		grid.AddChild(Cell(awayValue, ValueColumnWidth, UiTheme.Text));
-		grid.AddChild(Cell(label, LabelColumnWidth, UiTheme.MutedText));
-		grid.AddChild(Cell(homeValue, ValueColumnWidth, UiTheme.Text));
+		double awayPct = Pct(awayMade, awayAttempted);
+		double homePct = Pct(homeMade, homeAttempted);
+		AddComparisonRow(grid, label, FormatPct(awayPct), FormatPct(homePct), awayPct, homePct, higherIsBetter: true);
+	}
+
+	private static void AddCountRow(GridContainer grid, string label, int away, int home, bool higherIsBetter = true) =>
+		AddComparisonRow(grid, label, away.ToString(), home.ToString(), away, home, higherIsBetter);
+
+	/// <summary>
+	/// away value | stat name | home value. An arrow beside the stat name points toward the team that
+	/// did better (◀ away, ▶ home, none on a tie), and the other team's value is dimmed.
+	/// </summary>
+	private static void AddComparisonRow(
+		GridContainer grid, string label, string awayText, string homeText,
+		double awayValue, double homeValue, bool higherIsBetter)
+	{
+		int better = awayValue.CompareTo(homeValue) * (higherIsBetter ? 1 : -1); // >0 away better, <0 home better
+		bool awayBetter = better > 0;
+		bool homeBetter = better < 0;
+
+		grid.AddChild(Cell(awayText, ValueColumnWidth, homeBetter ? UiTheme.MutedText : UiTheme.Text));
+		grid.AddChild(LabelWithArrow(label, awayBetter, homeBetter));
+		grid.AddChild(Cell(homeText, ValueColumnWidth, awayBetter ? UiTheme.MutedText : UiTheme.Text));
+	}
+
+	/// <summary>The stat name centered, with an accent arrow on the side of the team that won the category.</summary>
+	private static Control LabelWithArrow(string label, bool pointLeft, bool pointRight)
+	{
+		const int ArrowWidth = 18;
+
+		var row = new HBoxContainer { CustomMinimumSize = new Vector2(LabelColumnWidth, 0) };
+		row.AddThemeConstantOverride("separation", 0);
+
+		var left = UiTheme.CreateLabel(pointLeft ? "◀" : "", RowFontSize - 2, UiTheme.Accent, HorizontalAlignment.Left);
+		left.CustomMinimumSize = new Vector2(ArrowWidth, 0);
+		row.AddChild(left);
+
+		var name = UiTheme.CreateLabel(label, RowFontSize, UiTheme.MutedText, HorizontalAlignment.Center);
+		name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+		row.AddChild(name);
+
+		var right = UiTheme.CreateLabel(pointRight ? "▶" : "", RowFontSize - 2, UiTheme.Accent, HorizontalAlignment.Right);
+		right.CustomMinimumSize = new Vector2(ArrowWidth, 0);
+		row.AddChild(right);
+
+		return row;
 	}
 
 	private static Label Cell(string text, int width, Color color)
@@ -173,17 +217,69 @@ public static class GameResultPopup
 		return label;
 	}
 
-	/// <summary>e.g. "41-88 (46.6%)".</summary>
-	private static string Shooting(int made, int attempted)
-	{
-		string pct = attempted == 0 ? "0.0" : (100.0 * made / attempted).ToString("0.0", CultureInfo.InvariantCulture);
-		return $"{made}-{attempted} ({pct}%)";
-	}
+	/// <summary>Percentage rounded to one decimal, so ties are judged on what's actually displayed.</summary>
+	private static double Pct(int made, int attempted) =>
+		attempted == 0 ? 0 : System.Math.Round(100.0 * made / attempted, 1);
 
-	/// <summary>e.g. "J. Smith  28".</summary>
-	private static string LeaderText(TeamGameStats stats, Func<PlayerGameStats, int> stat)
+	/// <summary>e.g. "46.6%".</summary>
+	private static string FormatPct(double pct) => $"{pct.ToString("0.0", CultureInfo.InvariantCulture)}%";
+
+	/// <summary>
+	/// A card for the Player of the Game in their team's colors (colored edge + team tag):
+	/// name, position and team, a row of counting stats, and their shooting splits.
+	/// </summary>
+	private static Control BuildPlayerOfTheGame(PlayerGameStats line, Team team)
 	{
-		var leader = stats.Leader(stat);
-		return leader is null ? "—" : $"{leader.Player.ShortName}  {stat(leader)}";
+		var player = line.Player;
+
+		var cardStyle = UiTheme.CreateBox(UiTheme.RowEven, cornerRadius: 8, paddingHorizontal: 16, paddingVertical: 10, border: UiTheme.Border);
+		cardStyle.BorderColor = team.Colors.Primary;
+		cardStyle.BorderWidthLeft = 6;
+		var card = new PanelContainer();
+		card.AddThemeStyleboxOverride("panel", cardStyle);
+
+		var body = new VBoxContainer();
+		body.AddThemeConstantOverride("separation", 6);
+		card.AddChild(body);
+
+		// Name and team.
+		var heading = new HBoxContainer();
+		heading.AddThemeConstantOverride("separation", 12);
+		body.AddChild(heading);
+
+		var nameBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+		nameBox.AddThemeConstantOverride("separation", -2);
+		nameBox.AddChild(UiTheme.CreateLabel(player.FullName, 22));
+		nameBox.AddChild(UiTheme.CreateLabel($"{player.Position.DisplayName()}  ·  {team.FullName}", 14, UiTheme.MutedText));
+		heading.AddChild(nameBox);
+
+		var teamTag = new PanelContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+		teamTag.AddThemeStyleboxOverride("panel",
+			UiTheme.CreateBox(team.Colors.Primary, cornerRadius: 4, paddingHorizontal: 12, paddingVertical: 4, border: UiTheme.Border));
+		teamTag.AddChild(UiTheme.CreateLabel(team.Abbreviation, 18, team.Colors.TextOnPrimary, HorizontalAlignment.Center));
+		heading.AddChild(teamTag);
+
+		// Counting stats.
+		var statRow = new HBoxContainer();
+		body.AddChild(statRow);
+		foreach (var (label, value) in new[]
+		{
+			("PTS", line.Points), ("REB", line.Rebounds), ("AST", line.Assists),
+			("STL", line.Steals), ("BLK", line.Blocks), ("TOV", line.Turnovers), ("MIN", line.Minutes),
+		})
+		{
+			var cell = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+			cell.AddThemeConstantOverride("separation", -4);
+			cell.AddChild(UiTheme.CreateLabel(value.ToString(), 22, label == "PTS" ? UiTheme.Accent : UiTheme.Text, HorizontalAlignment.Center));
+			cell.AddChild(UiTheme.CreateLabel(label, 12, UiTheme.MutedText, HorizontalAlignment.Center));
+			statRow.AddChild(cell);
+		}
+
+		// Shooting splits.
+		body.AddChild(UiTheme.CreateLabel(
+			$"FG {line.FieldGoalsMade}-{line.FieldGoalsAttempted}   ·   3PT {line.ThreePointersMade}-{line.ThreePointersAttempted}   ·   FT {line.FreeThrowsMade}-{line.FreeThrowsAttempted}",
+			15, UiTheme.MutedText, HorizontalAlignment.Center));
+
+		return card;
 	}
 }

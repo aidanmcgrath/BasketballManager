@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 /// <summary>A single scheduled game between two teams.</summary>
 public class Game
@@ -55,4 +56,41 @@ public class Game
 
 	/// <summary>The winning team, or null if unplayed.</summary>
 	public Team? Winner => !IsPlayed ? null : HomeScore > AwayScore ? HomeTeam : AwayTeam;
+
+	/// <summary>
+	/// Game Score bonus for players on the winning team when picking the Player of the Game,
+	/// so the award usually goes to the winners, but a huge game in a loss can still take it.
+	/// </summary>
+	private const double PlayerOfTheGameWinBonus = 4.0;
+
+	/// <summary>The best individual performance of the game (from either team), or null if unplayed.</summary>
+	public PlayerGameStats? PlayerOfTheGame
+	{
+		get
+		{
+			if (HomeStats is null || AwayStats is null)
+				return null;
+
+			PlayerGameStats? best = null;
+			double bestScore = double.MinValue;
+			foreach (var stats in new[] { HomeStats, AwayStats })
+			{
+				double bonus = stats.Team == Winner ? PlayerOfTheGameWinBonus : 0;
+				foreach (var line in stats.Players)
+				{
+					double score = line.GameScore + bonus;
+					if (score > bestScore)
+					{
+						best = line;
+						bestScore = score;
+					}
+				}
+			}
+			return best;
+		}
+	}
+
+	/// <summary>The team a box score line belongs to in this game.</summary>
+	public Team TeamOf(PlayerGameStats line) =>
+		HomeStats is not null && HomeStats.Players.Contains(line) ? HomeTeam : AwayTeam;
 }

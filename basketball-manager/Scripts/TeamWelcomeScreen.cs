@@ -65,13 +65,13 @@ public partial class TeamWelcomeScreen : BaseScreen
 	private static List<DialoguePart> BuildConversation(Team team, Coach? coach) => new()
 	{
 		new("AssistantCoachWelcome.png",
-			$"Welcome to {team.City}, {coach?.AddressedAs ?? "Coach"}! I'm Coach Johnson, I'll be your Assistant Coach for this season. " +
-			"Great to finally meet you, the team and I have heard a lot about you..."),
+			$"Welcome to {team.City}, {coach?.AddressedAs ?? "Coach"}! I'm Coach Johnson, your Assistant Coach for this season. " +
+			"Great to finally meet you! The team and I have heard a lot about you..."),
 		new("AssistantCoachConfused.png",
 			"Come to think of it... how did you even get this job? You've never coached professional basketball at all, " +
 			"you look too short to have played yourself..."),
 		new("AssistantCoachShrug.png",
-			"Eh, who cares. The paperwork has already been done, I'm still getting paid, plus you have a talented roster " +
+			"Eh, who cares. The paperwork has already been done, I'm still getting paid, plus you have a roster " +
 			"full of legitimate NBA talent, so how bad could you be?"),
 		new("AssistantCoachConfident.png",
 			"The team is very confident in their ability to win this season, and so am I. " +
