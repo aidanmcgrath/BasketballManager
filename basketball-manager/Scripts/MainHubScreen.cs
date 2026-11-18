@@ -144,7 +144,8 @@ public partial class MainHubScreen : BaseScreen
 		simulateButton.Pressed += OnSimulateGamePressed;
 		buttons.AddChild(simulateButton);
 
-		var skipButton = new Button { Text = "Skip Forward", CustomMinimumSize = new Vector2(200, 56), Disabled = blocked };
+		// Skip Forward stays available: it handles injuries itself with Auto-assign.
+		var skipButton = new Button { Text = "Skip Forward", CustomMinimumSize = new Vector2(200, 56) };
 		skipButton.AddThemeFontSizeOverride("font_size", 20);
 		skipButton.Pressed += () => SkipForwardPopup.Show(this, _season, _team, OnSkipForwardChosen);
 		buttons.AddChild(skipButton);
@@ -159,25 +160,19 @@ public partial class MainHubScreen : BaseScreen
 	}
 
 	/// <summary>
-	/// Simulates everything through the chosen date, then updates the hub. No results popup,
-	/// but any injuries or recoveries (or an early stop for an injured player with minutes) are reported.
+	/// Simulates everything through the chosen date (injuries handled with Auto-assign along the way),
+	/// then updates the hub. No results screen, but any injuries or recoveries are reported.
 	/// </summary>
 	private void OnSkipForwardChosen(DateOnly endDate)
 	{
-		if (!GameSession.CanSimulateNextGame)
-			return;
-
 		var result = GameSession.SimulateThrough(endDate);
 		GameSession.AutoSave();
 		Refresh();
 
-		if (result.StoppedForInjury || !result.Injuries.IsEmpty)
-			ShowInjuryReport(result.Injuries, result.StoppedForInjury, result.GamesPlayed);
+		if (!result.Injuries.IsEmpty || result.RotationAutoAssigned)
+			InjuryReportPopup.Show(this, result.Injuries, _team, result.RotationAutoAssigned,
+				() => ChangeScreen("GameStrategyScreen"));
 	}
-
-	private void ShowInjuryReport(InjuryReport report, bool stoppedForInjury, int gamesPlayed) =>
-		InjuryReportPopup.Show(this, report, _team, stoppedForInjury, gamesPlayed,
-			() => ChangeScreen("GameStrategyScreen"));
 
 	/// <summary>A block in the team's colors showing city and team name.</summary>
 	private static Control CreateTeamBlock(Team team)

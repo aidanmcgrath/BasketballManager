@@ -52,8 +52,9 @@ public partial class StrategyWarningScreen : BaseScreen
 			return null;
 
 		var opponent = game.OpponentOf(team);
-		bool badOffense = StrategyMatchup.IsBad(StrategyMatchup.OffensePoints(team, team.OffensiveStrategy, opponent, game.Date));
-		bool badDefense = StrategyMatchup.IsBad(StrategyMatchup.DefensePoints(team.DefensiveStrategy, opponent, game.Date));
+		// Same totals (roster fit + matchup) the Game Strategy screen shows on its matchup lines.
+		bool badOffense = StrategyMatchup.IsBad(StrategyMatchup.OffenseTotal(team, opponent, game.Date));
+		bool badDefense = StrategyMatchup.IsBad(StrategyMatchup.DefenseTotal(team, opponent, game.Date));
 		if (!badOffense && !badDefense)
 			return null;
 

@@ -18,5 +18,18 @@ public static class StrategyMatchup
 	public static double DefensePoints(DefensiveStrategy defense, Team opponent, DateOnly date) =>
 		DefensiveStrategies.MatchupPoints(defense, opponent.OffensiveStrategy, Lineup.GetGameMinutes(opponent, date));
 
+	/// <summary>
+	/// Total value of <paramref name="team"/>'s current offense in its game against <paramref name="opponent"/>:
+	/// roster fit plus matchup. This is the number shown on the Game Strategy screen's matchup line.
+	/// </summary>
+	public static double OffenseTotal(Team team, Team opponent, DateOnly date) =>
+		OffensiveStrategies.FitPoints(team.OffensiveStrategy, Lineup.GetGameMinutes(team, date))
+		+ OffensePoints(team, team.OffensiveStrategy, opponent, date);
+
+	/// <summary>Total value of <paramref name="team"/>'s current defense against <paramref name="opponent"/>: roster fit plus matchup.</summary>
+	public static double DefenseTotal(Team team, Team opponent, DateOnly date) =>
+		DefensiveStrategies.FitPoints(team.DefensiveStrategy, Lineup.GetGameMinutes(team, date))
+		+ DefensePoints(team.DefensiveStrategy, opponent, date);
+
 	public static bool IsBad(double points) => points <= BadThreshold;
 }

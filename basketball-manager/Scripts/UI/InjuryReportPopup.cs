@@ -17,11 +17,10 @@ public static class InjuryReportPopup
 
 	/// <summary>Opens the popup centered on screen. It removes itself when closed.</summary>
 	/// <param name="team">The user's team.</param>
-	/// <param name="stoppedForInjury">True if a skip forward was cut short by an injured player with minutes.</param>
-	/// <param name="gamesPlayed">Games played during the skip (only shown when it stopped early).</param>
-	/// <param name="onOpenGameStrategy">Called if the user chooses to go fix the rotation.</param>
-	public static PopupPanel Show(Node parent, InjuryReport report, Team team, bool stoppedForInjury,
-		int gamesPlayed, Action onOpenGameStrategy)
+	/// <param name="rotationAutoAssigned">True if minutes were re-assigned automatically during the simulation.</param>
+	/// <param name="onOpenGameStrategy">Called if the user chooses to go look at the rotation.</param>
+	public static PopupPanel Show(Node parent, InjuryReport report, Team team, bool rotationAutoAssigned,
+		Action onOpenGameStrategy)
 	{
 		var popup = new PopupPanel();
 		popup.AddThemeStyleboxOverride("panel",
@@ -31,15 +30,13 @@ public static class InjuryReportPopup
 		content.AddThemeConstantOverride("separation", 8);
 		popup.AddChild(content);
 
-		content.AddChild(UiTheme.CreateLabel(stoppedForInjury ? "Simulation Paused" : "Injury Report",
-			24, UiTheme.Accent, HorizontalAlignment.Center));
+		content.AddChild(UiTheme.CreateLabel("Injury Report", 24, UiTheme.Accent, HorizontalAlignment.Center));
 
-		if (stoppedForInjury)
+		if (rotationAutoAssigned)
 		{
-			string played = gamesPlayed == 1 ? "1 game" : $"{gamesPlayed} games";
 			content.AddChild(Wrapped(
-				$"Stopped after {played}: an injured player still has minutes. " +
-				"Take injured players out of the rotation before the next game.",
+				"Minutes were re-assigned with Auto-assign as players got hurt or came back. " +
+				"Check Game Strategy if you'd like to adjust the rotation.",
 				15, UiTheme.MutedText));
 		}
 
@@ -92,7 +89,7 @@ public static class InjuryReportPopup
 		buttons.AddThemeConstantOverride("separation", 14);
 		content.AddChild(buttons);
 
-		if (mustFix || idleRecovered)
+		if (mustFix || idleRecovered || rotationAutoAssigned)
 		{
 			var strategy = new Button { Text = "Game Strategy", CustomMinimumSize = new Vector2(180, 44) };
 			strategy.AddThemeFontSizeOverride("font_size", 18);

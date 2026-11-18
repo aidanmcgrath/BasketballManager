@@ -375,8 +375,10 @@ public partial class GameStrategyScreen : BaseScreen
 			_matchupLabel.Visible = matchup is not null;
 			if (matchup is not null)
 			{
-				_matchupLabel.Text = $"Matchup {matchupContext}: {ValueText(matchup[selected])}";
-				_matchupLabel.AddThemeColorOverride("font_color", ValueColor(matchup[selected]));
+				// Shown as the total effect against this opponent: roster fit + matchup.
+				double total = fit[selected] + matchup[selected];
+				_matchupLabel.Text = $"Matchup {matchupContext}: {ValueText(total)}";
+				_matchupLabel.AddThemeColorOverride("font_color", ValueColor(total));
 			}
 		}
 

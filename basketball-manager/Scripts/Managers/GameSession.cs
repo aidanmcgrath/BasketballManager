@@ -116,12 +116,11 @@ public static class GameSession
 
 	/// <summary>Outcome of skipping forward several games.</summary>
 	/// <param name="GamesPlayed">How many of the user team's games were played.</param>
-	/// <param name="StoppedForInjury">
-	/// True if simulation stopped before <c>endDate</c> because an injured player still has minutes
-	/// (the user has to fix the rotation before the next game).
+	/// <param name="RotationAutoAssigned">
+	/// True if the user's minutes were re-assigned automatically because a player got hurt or came back.
 	/// </param>
 	/// <param name="Injuries">The user team's new injuries and recoveries.</param>
-	public record SkipResult(int GamesPlayed, bool StoppedForInjury, InjuryReport Injuries);
+	public record SkipResult(int GamesPlayed, bool RotationAutoAssigned, InjuryReport Injuries);
 
 	/// <summary>
 	/// Plays every game (the user's and the rest of the league's) through <paramref name="endDate"/>,
@@ -129,43 +128,59 @@ public static class GameSession
 	/// Afterwards the calendar sits on the user's next game day, or the day after
 	/// <paramref name="endDate"/> if their next game is later than that.
 	///
-	/// Stops early, on the day of the user's next game, if one of their injured players still has
-	/// minutes assigned for it.
+	/// The user isn't pulled out to make substitutions: before each of their games (and once more at
+	/// the end, for the next game), if an injured player has minutes or a player has come back from
+	/// injury, the rotation is re-done with Auto-assign.
 	/// </summary>
 	public static SkipResult SimulateThrough(DateOnly endDate, Random? random = null)
 	{
 		if (League is null || SelectedTeam is null)
 			throw new InvalidOperationException("Start a game and pick a team before simulating.");
 
+		var team = SelectedTeam;
 		var season = League.Season;
 		var tracker = StartInjuryTracking();
 		var userGames = new List<Game>();
-		bool stopped = false;
+		bool autoAssigned = false;
 
-		while (season.NextGameFor(SelectedTeam) is { } next && next.Date <= endDate)
+		// Who was out for the previous game, to spot players coming back.
+		var injuredLastGame = season.NextGameFor(team) is { } first
+			? InjuryReport.InjuredOn(team, first.Date)
+			: new HashSet<Player>();
+
+		// Re-does the rotation for the game on `date` if someone is hurt with minutes or someone is back.
+		void AutoAssignIfNeeded(DateOnly date)
 		{
-			if (Lineup.InjuredWithMinutes(SelectedTeam, next.Date).Count > 0)
+			var injuredNow = InjuryReport.InjuredOn(team, date);
+			bool someoneBack = injuredLastGame.Any(p => !injuredNow.Contains(p));
+			if (someoneBack || Lineup.InjuredWithMinutes(team, date).Count > 0)
 			{
-				stopped = true;
-				break;
+				Lineup.AssignDefaultMinutes(team, date);
+				autoAssigned = true;
 			}
+			injuredLastGame = injuredNow;
+		}
+
+		while (season.NextGameFor(team) is { } next && next.Date <= endDate)
+		{
+			AutoAssignIfNeeded(next.Date);
 			userGames.Add(SimulateNextGame(random)!);
 		}
 
-		if (!stopped)
-		{
-			// The user may have no games in the last days of the period; the league still plays them.
-			SimulateGamesThrough(season, endDate, random);
+		// The user may have no games in the last days of the period; the league still plays them.
+		SimulateGamesThrough(season, endDate, random);
 
-			if (season.NextGameFor(SelectedTeam) is not null)
-			{
-				var dayAfter = endDate.AddDays(1);
-				if (dayAfter > season.CurrentDate)
-					season.CurrentDate = dayAfter;
-			}
+		if (season.NextGameFor(team) is { } upcoming)
+		{
+			// Leave the rotation ready for the next game too, so the user isn't blocked when they return.
+			AutoAssignIfNeeded(upcoming.Date);
+
+			var dayAfter = endDate.AddDays(1);
+			if (dayAfter > season.CurrentDate)
+				season.CurrentDate = dayAfter;
 		}
 
-		return new SkipResult(userGames.Count, stopped, tracker.Finish(userGames));
+		return new SkipResult(userGames.Count, autoAssigned, tracker.Finish(userGames));
 	}
 
 	/// <summary>Remembers who is injured for the user's next game, so recoveries can be reported afterwards.</summary>
