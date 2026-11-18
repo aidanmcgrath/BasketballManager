@@ -11,4 +11,21 @@ public abstract partial class BaseScreen : Control
 		if (error != Error.Ok)
 			GD.PushError($"Failed to change to screen '{sceneName}': {error}");
 	}
+
+	/// <summary>
+	/// Starts the new-game flow in the first free save slot. If all slots are full,
+	/// sends the user to the Load Game screen to delete one first.
+	/// </summary>
+	protected void BeginNewGame()
+	{
+		if (SaveManager.FirstFreeSlot() is not { } slot)
+		{
+			SaveFilesScreen.OpenedForNewGame = true;
+			ChangeScreen("SaveFilesScreen");
+			return;
+		}
+
+		GameSession.StartNewGame(slot);
+		ChangeScreen("CoachCreationScreen");
+	}
 }

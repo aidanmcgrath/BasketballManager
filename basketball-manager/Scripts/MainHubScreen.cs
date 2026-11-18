@@ -15,7 +15,11 @@ public partial class MainHubScreen : BaseScreen
 		_team = GameSession.SelectedTeam ??= league.Teams[0];
 		_season = league.Season;
 
-		GetNode<Label>("%SeasonLabel").Text = $"{_season.DisplayName} Regular Season  ·  {_team.FullName}";
+		string coach = GameSession.Coach is { } c ? $"  ·  Head Coach {c.FullName}" : "";
+		GetNode<Label>("%SeasonLabel").Text = $"{_season.DisplayName} Regular Season  ·  {_team.FullName}{coach}";
+
+		// Arriving at the hub (new game, after changing strategy, returning from any screen) saves the game.
+		GameSession.AutoSave();
 		GetNode<PanelContainer>("%NextGameCard").AddThemeStyleboxOverride("panel", UiTheme.CreateBox(
 			UiTheme.PopupBackground, cornerRadius: 10, paddingHorizontal: 32, paddingVertical: 24, border: UiTheme.Border));
 
@@ -136,6 +140,7 @@ public partial class MainHubScreen : BaseScreen
 	private void OnSkipForwardChosen(DateOnly endDate)
 	{
 		GameSession.SimulateThrough(endDate);
+		GameSession.AutoSave();
 		Refresh();
 	}
 
@@ -162,6 +167,7 @@ public partial class MainHubScreen : BaseScreen
 		var game = GameSession.SimulateNextGame();
 		if (game is null)
 			return;
+		GameSession.AutoSave();
 
 		// Rebuild the hub (new date, next opponent) after this button's signal finishes,
 		// since the rebuild removes the button that was just pressed.

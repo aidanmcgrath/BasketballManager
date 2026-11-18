@@ -55,16 +55,17 @@ public partial class TeamWelcomeScreen : BaseScreen
 		_continueButton = GetNode<Button>("%ContinueButton");
 		_continueButton.Pressed += OnContinuePressed;
 
-		foreach (var part in BuildConversation(team))
+		foreach (var part in BuildConversation(team, GameSession.Coach))
 			_parts.Add((GD.Load<Texture2D>(AssetsPath + part.ImageFile), part.Text));
 
 		ShowPart(0);
 	}
 
-	private static List<DialoguePart> BuildConversation(Team team) => new()
+	/// <param name="coach">The user; addressed as "Coach Lastname" (just "Coach" if no name was entered).</param>
+	private static List<DialoguePart> BuildConversation(Team team, Coach? coach) => new()
 	{
 		new("AssistantCoachWelcome.png",
-			$"Welcome to {team.City}! I'm Coach Johnson, I'll be your Assistant Coach for this season. " +
+			$"Welcome to {team.City}, {coach?.AddressedAs ?? "Coach"}! I'm Coach Johnson, I'll be your Assistant Coach for this season. " +
 			"Great to finally meet you, the team and I have heard a lot about you..."),
 		new("AssistantCoachConfused.png",
 			"Come to think of it... how did you even get this job? You've never coached professional basketball at all, " +

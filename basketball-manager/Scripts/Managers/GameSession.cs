@@ -10,12 +10,42 @@ public static class GameSession
 	/// <summary>The team the user chose to manage.</summary>
 	public static Team? SelectedTeam { get; set; }
 
+	/// <summary>The user (head coach). Set on the coach creation screen.</summary>
+	public static Coach? Coach { get; set; }
+
+	/// <summary>
+	/// The save slot this game autosaves to, or null if it isn't tied to a slot
+	/// (e.g. a scene run on its own with F6 for testing).
+	/// </summary>
+	public static int? SaveSlot { get; private set; }
+
 	/// <summary>Starts a new game: builds a fresh league with newly generated rosters.</summary>
-	public static League StartNewGame()
+	/// <param name="saveSlot">Slot the new game will autosave to (null = don't save).</param>
+	public static League StartNewGame(int? saveSlot = null)
 	{
 		League = LeagueFactory.CreateNewLeague();
 		SelectedTeam = null;
+		Coach = null;
+		SaveSlot = saveSlot;
 		return League;
+	}
+
+	/// <summary>Replaces the current game with one loaded from a save slot.</summary>
+	public static void LoadGame(int slot)
+	{
+		var loaded = SaveManager.Load(slot);
+		League = loaded.League;
+		SelectedTeam = loaded.UserTeam;
+		Coach = loaded.Coach;
+		SaveSlot = slot;
+	}
+
+	/// <summary>Saves the current game to its slot. Does nothing until the game is fully set up.</summary>
+	public static void AutoSave()
+	{
+		if (SaveSlot is not { } slot || League is null || SelectedTeam is null || Coach is null)
+			return;
+		SaveManager.Save(slot, League, SelectedTeam, Coach);
 	}
 
 	/// <summary>
