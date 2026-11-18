@@ -1,7 +1,7 @@
 63f7b34db8d8cdea90c76aacccf841ec
 ::res://::1794921787
 ::res://Resources/::1794881619
-::res://Scenes/::1794967313
+::res://Scenes/::1794968477
 ChampionshipScreen.tscn::PackedScene::4576012744864449::1794881710::0::1::::<><><>0<>0<><>::res://Scripts/ChampionshipScreen.cs
 CoachCreationScreen.tscn::PackedScene::144935932423106857::1794881700::0::1::::<><><>0<>0<><>::res://Scripts/CoachCreationScreen.cs
 DraftScreen.tscn::PackedScene::6250532247025::1794881703::0::1::::<><><>0<>0<><>::res://Scripts/DraftScreen.cs
@@ -20,9 +20,10 @@ SeasonSummaryScreen.tscn::PackedScene::1271689552326387449::1794881714::0::1::::
 SettingsScreen.tscn::PackedScene::37436608529838697::1794881717::0::1::::<><><>0<>0<><>::res://Scripts/SettingsScreen.cs
 StandingsScreen.tscn::PackedScene::38313110473019689::1794881708::0::1::::<><><>0<>0<><>::res://Scripts/StandingsScreen.cs
 TeamSelectionScreen.tscn::PackedScene::39466703582336593::1794882329::0::1::::<><><>0<>0<><>::res://Scripts/TeamSelectionScreen.cs
+TeamWelcomeScreen.tscn::PackedScene::-1::1794968477::0::1::::<><><>0<>0<><>::
 TradeCenterScreen.tscn::PackedScene::1368688022393358737::1794881705::0::1::::<><><>0<>0<><>::res://Scripts/TradeCenterScreen.cs
 WelcomeScreen.tscn::PackedScene::3678627296586327921::1794881992::0::1::::<><><>0<>0<><>::res://Scripts/WelcomeScreen.cs
-::res://Scripts/::1794967464
+::res://Scripts/::1794968476
 BaseScreen.cs::CSharpScript::894175133288129579::1794881993::0::1::::<>Control<><>1<>0<><>::
 ChampionshipScreen.cs::CSharpScript::4347269849462120411::1794881660::0::1::::<>Control<><>0<>0<><>::
 CoachCreationScreen.cs::CSharpScript::4460516414637655810::1794881650::0::1::::<>Control<><>0<>0<><>::
@@ -36,6 +37,7 @@ MainHubScreen.cs::CSharpScript::8355422279320891193::1794967313::0::1::::<>Contr
 PlayerDetailScreen.cs::CSharpScript::1772027057843280698::1794881652::0::1::::<>Control<><>0<>0<><>::
 PlayoffBracketScreen.cs::CSharpScript::7677249037480330862::1794881659::0::1::::<>Control<><>0<>0<><>::
 ProgressionScreen.cs::CSharpScript::9002500008836181734::1794881662::0::1::::<>Control<><>0<>0<><>::
+TeamWelcomeScreen.cs::CSharpScript::2837179545648016095::1794968476::0::1::::<>Control<><>0<>0<><>::
 RetirementScreen.cs::CSharpScript::1927553672649747185::1794881663::0::1::::<>Control<><>0<>0<><>::
 RosterScreen.cs::CSharpScript::845371594965597335::1794963158::0::1::::<>Control<><>0<>0<><>::
 SaveFilesScreen.cs::CSharpScript::4556175860826229772::1794881665::0::1::::<>Control<><>0<>0<><>::
@@ -43,10 +45,13 @@ ScheduleScreen.cs::CSharpScript::6422565031503508169::1794884575::0::1::::<>Cont
 SeasonSummaryScreen.cs::CSharpScript::2921031122334385760::1794881664::0::1::::<>Control<><>0<>0<><>::
 SettingsScreen.cs::CSharpScript::6394154326755408560::1794881666::0::1::::<>Control<><>0<>0<><>::
 StandingsScreen.cs::CSharpScript::750322723704925190::1794881658::0::1::::<>Control<><>0<>0<><>::
-TeamSelectionScreen.cs::CSharpScript::4063995983000263643::1794883814::0::1::::<>Control<><>0<>0<><>::
+TeamSelectionScreen.cs::CSharpScript::4063995983000263643::1794967676::0::1::::<>Control<><>0<>0<><>::
 TradeCenterScreen.cs::CSharpScript::2317985491607588021::1794881655::0::1::::<>Control<><>0<>0<><>::
 WelcomeScreen.cs::CSharpScript::1985451135733664740::1794883814::0::1::::<>Control<><>0<>0<><>::
-::res://Scripts/Assets/::1794967474
+::res://Scripts/Assets/::1794968761
+AssistantCoachConfident.png::CompressedTexture2D::8079277589779234214::1794968754::1794968803::1::::<><><>0<>0<>36699c243b2ed69cedf1f0735e64b343<>res://.godot/imported/AssistantCoachConfident.png-2e36cfbbb973cc562f760dc0aba887b7.ctex::
+AssistantCoachConfused.png::CompressedTexture2D::4329452451937207238::1794967795::1794968452::1::::<><><>0<>0<>3a4f9820d7e0feaa88aace915de825a0<>res://.godot/imported/AssistantCoachConfused.png-fa568e8de73edba731ef179ca6970393.ctex::
+AssistantCoachShrug.png::CompressedTexture2D::7316476602000451296::1794968339::1794968452::1::::<><><>0<>0<>f4158f5e850c28b35eb4759970403125<>res://.godot/imported/AssistantCoachShrug.png-356f22922b246576a23cbfa5f845850d.ctex::
 AssistantCoachWelcome.png::CompressedTexture2D::3761420201912077483::1794967474::1794967476::1::::<><><>0<>0<>ffc9ec7ea0f11469b93ab3d12f117cef<>res://.godot/imported/AssistantCoachWelcome.png-1c7539beda245771e5d0e57ea27cbc2f.ctex::
 ::res://Scripts/Managers/::1794967151
 AudioManager.cs::CSharpScript::9090795899092872069::1794881671::0::1::::<>Node<><>0<>0<><>::
@@ -55,7 +60,7 @@ OffseasonManager.cs::CSharpScript::3639007949777767390::1794881674::0::1::::<>No
 PlayoffManager.cs::CSharpScript::934641293736937374::1794881675::0::1::::<>Node<><>0<>0<><>::
 SaveManager.cs::CSharpScript::2993416673748088855::1794881672::0::1::::<>Node<><>0<>0<><>::
 SeasonManager.cs::CSharpScript::1982116064647490008::1794881673::0::1::::<>Node<><>0<>0<><>::
-::res://Scripts/Models/::1794967313
+::res://Scripts/Models/::1794967475
 CoachArchetype.cs::CSharpScript::556536275141403565::1794881681::0::1::::<><><>0<>0<><>::
 DefensiveStrategy.cs::CSharpScript::343116145388909784::1794964997::0::1::::<><><>0<>0<><>::
 Game.cs::CSharpScript::8645780261206926606::1794922686::0::1::::<><><>0<>0<><>::

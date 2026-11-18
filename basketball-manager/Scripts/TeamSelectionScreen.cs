@@ -40,7 +40,7 @@ public partial class TeamSelectionScreen : BaseScreen
 	private void OnTeamSelected(Team team)
 	{
 		GameSession.SelectedTeam = team;
-		ChangeScreen("MainHub");
+		ChangeScreen("TeamWelcomeScreen");
 	}
 
 	private static Label CreateHeader(string text, int fontSize, Color color)
