@@ -54,4 +54,51 @@ public class Season
 
 	/// <summary>The team's next unplayed game, or null if their season is over.</summary>
 	public Game? NextGameFor(Team team) => GamesFor(team).FirstOrDefault(g => !g.IsPlayed);
+
+	/// <summary>A team's record from its played games this season.</summary>
+	public TeamRecord RecordFor(Team team)
+	{
+		var record = new TeamRecord(team);
+		foreach (var game in GamesFor(team).Where(g => g.IsPlayed))
+			AddResult(record, game);
+		return record;
+	}
+
+	/// <summary>
+	/// Every team in a conference, best first. Ordered by win percentage, then wins,
+	/// then point differential per game, then name (a simplified version of the NBA tiebreakers).
+	/// </summary>
+	public List<TeamRecord> Standings(Conference conference)
+	{
+		var records = new Dictionary<Team, TeamRecord>();
+		foreach (var game in Games)
+		{
+			foreach (var team in new[] { game.HomeTeam, game.AwayTeam })
+			{
+				if (team.Conference != conference)
+					continue;
+				if (!records.TryGetValue(team, out var record))
+					records[team] = record = new TeamRecord(team);
+				if (game.IsPlayed)
+					AddResult(record, game);
+			}
+		}
+
+		return records.Values
+			.OrderByDescending(r => r.WinPct)
+			.ThenByDescending(r => r.Wins)
+			.ThenByDescending(r => r.PointDifferentialPerGame)
+			.ThenBy(r => r.Team.FullName)
+			.ToList();
+	}
+
+	private static void AddResult(TeamRecord record, Game game)
+	{
+		int scored = game.ScoreFor(record.Team)!.Value;
+		int allowed = game.ScoreFor(game.OpponentOf(record.Team))!.Value;
+		if (scored > allowed) record.Wins++;
+		else record.Losses++;
+		record.PointsFor += scored;
+		record.PointsAgainst += allowed;
+	}
 }

@@ -44,10 +44,46 @@ public static class GameSession
 		}
 		else
 		{
-			season.CurrentDate = userGame.Date;
+			// The user's season is over: finish the rest of the league's schedule too.
+			SimulateGamesThrough(season, DateOnly.MaxValue, random);
+			season.CurrentDate = season.Games.Count > 0 ? season.Games[^1].Date : userGame.Date;
 		}
 
 		return userGame;
+	}
+
+	/// <summary>
+	/// Plays every game (the user's and the rest of the league's) through <paramref name="endDate"/>,
+	/// recording results, stats and injuries exactly as single-game simulation does.
+	/// Afterwards the calendar sits on the user's next game day, or the day after
+	/// <paramref name="endDate"/> if their next game is later than that.
+	/// </summary>
+	/// <returns>How many of the user team's games were played.</returns>
+	public static int SimulateThrough(DateOnly endDate, Random? random = null)
+	{
+		if (League is null || SelectedTeam is null)
+			throw new InvalidOperationException("Start a game and pick a team before simulating.");
+
+		var season = League.Season;
+		int userGamesPlayed = 0;
+
+		while (season.NextGameFor(SelectedTeam) is { } next && next.Date <= endDate)
+		{
+			SimulateNextGame(random);
+			userGamesPlayed++;
+		}
+
+		// The user may have no games in the last days of the period; the league still plays them.
+		SimulateGamesThrough(season, endDate, random);
+
+		if (season.NextGameFor(SelectedTeam) is not null)
+		{
+			var dayAfter = endDate.AddDays(1);
+			if (dayAfter > season.CurrentDate)
+				season.CurrentDate = dayAfter;
+		}
+
+		return userGamesPlayed;
 	}
 
 	private static void SimulateGamesThrough(Season season, DateOnly lastDate, Random? random)

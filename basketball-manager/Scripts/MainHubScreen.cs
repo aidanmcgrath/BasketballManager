@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using System.Linq;
 using Godot;
@@ -30,7 +31,43 @@ public partial class MainHubScreen : BaseScreen
 	{
 		GetNode<Label>("%DateLabel").Text =
 			_season.CurrentDate.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture);
+		UpdateRecord();
 		BuildNextGameCard();
+	}
+
+	/// <summary>e.g. "13-6  ·  4th in the Western Conference  ·  2 GB".</summary>
+	private void UpdateRecord()
+	{
+		var label = GetNode<Label>("%RecordLabel");
+		var standings = _season.Standings(_team.Conference);
+		var record = standings.First(r => r.Team == _team);
+
+		if (record.GamesPlayed == 0)
+		{
+			label.Text = $"0-0  ·  {_team.Conference} Conference";
+			return;
+		}
+
+		int rank = standings.IndexOf(record) + 1;
+		double gamesBehind = record.GamesBehind(standings[0]);
+		string behind = gamesBehind <= 0
+			? "Conference leader"
+			: $"{gamesBehind.ToString("0.#", CultureInfo.InvariantCulture)} GB";
+
+		label.Text = $"{record.Display}  ·  {Ordinal(rank)} in the {_team.Conference} Conference  ·  {behind}";
+	}
+
+	/// <summary>1 → "1st", 2 → "2nd", 11 → "11th", etc.</summary>
+	private static string Ordinal(int n)
+	{
+		string suffix = (n % 100) is 11 or 12 or 13 ? "th" : (n % 10) switch
+		{
+			1 => "st",
+			2 => "nd",
+			3 => "rd",
+			_ => "th",
+		};
+		return $"{n}{suffix}";
 	}
 
 	private void BuildNextGameCard()
@@ -80,15 +117,26 @@ public partial class MainHubScreen : BaseScreen
 			$"{opponent.Name}: {opponent.OffensiveStrategy.DisplayName()} offense  ·  {opponent.DefensiveStrategy.DisplayName()} defense",
 			16, UiTheme.Text, HorizontalAlignment.Center));
 
-		var simulateButton = new Button
-		{
-			Text = "Simulate Game",
-			CustomMinimumSize = new Vector2(280, 56),
-			SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
-		};
+		var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+		buttons.AddThemeConstantOverride("separation", 16);
+		content.AddChild(buttons);
+
+		var simulateButton = new Button { Text = "Simulate Game", CustomMinimumSize = new Vector2(260, 56) };
 		simulateButton.AddThemeFontSizeOverride("font_size", 24);
 		simulateButton.Pressed += OnSimulateGamePressed;
-		content.AddChild(simulateButton);
+		buttons.AddChild(simulateButton);
+
+		var skipButton = new Button { Text = "Skip Forward", CustomMinimumSize = new Vector2(200, 56) };
+		skipButton.AddThemeFontSizeOverride("font_size", 20);
+		skipButton.Pressed += () => SkipForwardPopup.Show(this, _season, _team, OnSkipForwardChosen);
+		buttons.AddChild(skipButton);
+	}
+
+	/// <summary>Simulates everything through the chosen date, then updates the hub. No results popup.</summary>
+	private void OnSkipForwardChosen(DateOnly endDate)
+	{
+		GameSession.SimulateThrough(endDate);
+		Refresh();
 	}
 
 	/// <summary>A block in the team's colors showing city and team name.</summary>
