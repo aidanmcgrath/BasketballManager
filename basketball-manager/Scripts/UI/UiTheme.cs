@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 /// <summary>Shared colors and small widget helpers so screens look consistent.</summary>
@@ -11,6 +12,31 @@ public static class UiTheme
 	public static readonly Color RowEven = new(0.13f, 0.14f, 0.18f);
 	public static readonly Color RowOdd = new(0.10f, 0.11f, 0.15f);
 	public static readonly Color Border = new(1f, 1f, 1f, 0.12f);
+	public static readonly Color Injury = new(0.85f, 0.25f, 0.25f);
+
+	/// <summary>
+	/// Today's date in the game world (falls back to the real date if no game is loaded,
+	/// e.g. when running a scene on its own).
+	/// </summary>
+	public static DateOnly GameDate =>
+		GameSession.League?.Season.CurrentDate ?? DateOnly.FromDateTime(DateTime.Today);
+
+	/// <summary>A small red "OUT · 3 wks" tag. Hovering shows the injury and expected return date.</summary>
+	public static Control CreateInjuryTag(Injury injury, DateOnly today)
+	{
+		var tag = new PanelContainer
+		{
+			SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+			MouseFilter = Control.MouseFilterEnum.Stop,
+			TooltipText = $"{injury.Type.Name} — expected back {injury.ReturnDate.ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture)}",
+		};
+		tag.AddThemeStyleboxOverride("panel", CreateBox(Injury, cornerRadius: 3, paddingHorizontal: 6, paddingVertical: 1));
+
+		var label = CreateLabel($"OUT · {injury.TimeRemainingText(today)}", 12, Colors.White);
+		label.MouseFilter = Control.MouseFilterEnum.Pass;
+		tag.AddChild(label);
+		return tag;
+	}
 
 	/// <summary>Color for a 0-99 rating: gold for elite, green for good, fading to red for poor.</summary>
 	public static Color RatingColor(int rating) => rating switch

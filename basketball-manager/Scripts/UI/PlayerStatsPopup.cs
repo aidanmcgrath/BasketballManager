@@ -32,6 +32,17 @@ public static class PlayerStatsPopup
 		body.AddChild(bodyBox);
 
 		bodyBox.AddChild(BuildBio(player));
+
+		var today = UiTheme.GameDate;
+		if (player.IsInjuredOn(today))
+		{
+			var injury = player.Injury!;
+			string returnDate = injury.ReturnDate.ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture);
+			bodyBox.AddChild(UiTheme.CreateLabel(
+				$"Injured: {injury.Type.Name}  ·  out {injury.TimeRemainingText(today)} (back {returnDate})",
+				16, UiTheme.Injury));
+		}
+
 		bodyBox.AddChild(new HSeparator());
 		bodyBox.AddChild(UiTheme.CreateLabel("Ratings", 20, UiTheme.Accent));
 		bodyBox.AddChild(BuildRatings(player));

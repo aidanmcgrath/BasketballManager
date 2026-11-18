@@ -8,8 +8,8 @@ public partial class RosterScreen : BaseScreen
 	private const int RowPaddingHorizontal = 14;
 	private const int RowPaddingVertical = 4;
 
-	/// <summary>Fixed width for player names; fits the longest generated names with room to spare.</summary>
-	private const int NameWidth = 260;
+	/// <summary>Fixed width for player names plus an injury tag; fits the longest generated names.</summary>
+	private const int NameWidth = 300;
 
 	/// <summary>
 	/// Columns after Name, in order. Each has a minimum width, and they share any extra
@@ -27,17 +27,19 @@ public partial class RosterScreen : BaseScreen
 		("Contract", 100),
 	};
 
-	/// <summary>Shown in stat columns until season stats are tracked.</summary>
+	/// <summary>Shown in stat columns for players who haven't played yet this season.</summary>
 	private const string NoStat = "—";
 
 	private Team _team = null!;
+	private Season _season = null!;
 
 	public override void _Ready()
 	{
 		// Normally a team has been picked already. Falling back to the first team lets
 		// this scene be run on its own with F6 for testing.
-		_team = GameSession.SelectedTeam
-			?? (GameSession.SelectedTeam = (GameSession.League ?? GameSession.StartNewGame()).Teams[0]);
+		var league = GameSession.League ?? GameSession.StartNewGame();
+		_team = GameSession.SelectedTeam ??= league.Teams[0];
+		_season = league.Season;
 
 		SetUpHeader();
 		BuildColumnHeaders();
@@ -78,6 +80,7 @@ public partial class RosterScreen : BaseScreen
 	{
 		var rows = GetNode<VBoxContainer>("%RosterRows");
 		var players = _team.Roster.OrderByDescending(p => p.Overall).ThenBy(p => p.Position).ToList();
+		var today = UiTheme.GameDate;
 
 		for (int i = 0; i < players.Count; i++)
 		{
@@ -85,7 +88,12 @@ public partial class RosterScreen : BaseScreen
 
 			// Wrapping the link keeps its clickable area to the text, not the whole column.
 			var nameCell = new HBoxContainer();
+			nameCell.AddThemeConstantOverride("separation", 8);
 			nameCell.AddChild(CreateNameLink(player));
+			if (player.IsInjuredOn(today))
+				nameCell.AddChild(UiTheme.CreateInjuryTag(player.Injury!, today));
+
+			var stats = _season.StatsFor(player);
 
 			var row = new PanelContainer();
 			row.AddThemeStyleboxOverride("panel", CreateRowStyle(i % 2 == 0 ? UiTheme.RowEven : UiTheme.RowOdd));
@@ -93,9 +101,9 @@ public partial class RosterScreen : BaseScreen
 				CellLabel(player.Position.Abbreviation()),
 				CellLabel(player.Overall.ToString(), UiTheme.RatingColor(player.Overall)),
 				CellLabel(player.Age.ToString()),
-				CellLabel(NoStat, UiTheme.MutedText), // PPG
-				CellLabel(NoStat, UiTheme.MutedText), // APG
-				CellLabel(NoStat, UiTheme.MutedText), // RPG
+				StatLabel(stats, s => s.PointsPerGame),
+				StatLabel(stats, s => s.AssistsPerGame),
+				StatLabel(stats, s => s.ReboundsPerGame),
 				CellLabel(player.SalaryDisplay),
 				CellLabel(player.ContractDisplay)));
 			rows.AddChild(row);
@@ -144,6 +152,12 @@ public partial class RosterScreen : BaseScreen
 	}
 
 	private static Label CellLabel(string text, Color? color = null) => UiTheme.CreateLabel(text, FontSize, color);
+
+	/// <summary>A per-game average to one decimal (e.g. "18.4"), or a dash if the player hasn't played yet.</summary>
+	private static Label StatLabel(PlayerSeasonStats? stats, System.Func<PlayerSeasonStats, double> perGame) =>
+		stats is null || stats.GamesPlayed == 0
+			? CellLabel(NoStat, UiTheme.MutedText)
+			: CellLabel(perGame(stats).ToString("0.0", CultureInfo.InvariantCulture));
 
 	private static StyleBoxFlat CreateRowStyle(Color background) =>
 		UiTheme.CreateBox(background, cornerRadius: 4, paddingHorizontal: RowPaddingHorizontal, paddingVertical: RowPaddingVertical);

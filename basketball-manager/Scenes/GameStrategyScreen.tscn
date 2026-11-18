@@ -115,39 +115,29 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer/VBoxContainer/Body/StrategyColumn/OffensePanel"]
+[node name="OffenseContent" type="VBoxContainer" parent="MarginContainer/VBoxContainer/Body/StrategyColumn/OffensePanel"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
-[node name="OffenseTitle" type="Label" parent="MarginContainer/VBoxContainer/Body/StrategyColumn/OffensePanel/VBoxContainer"]
+[node name="OffenseTitle" type="Label" parent="MarginContainer/VBoxContainer/Body/StrategyColumn/OffensePanel/OffenseContent"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.55, 0.1, 1)
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 text = "Offensive Strategy"
-
-[node name="OffensePlaceholder" type="Label" parent="MarginContainer/VBoxContainer/Body/StrategyColumn/OffensePanel/VBoxContainer"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.62, 0.65, 0.72, 1)
-theme_override_font_sizes/font_size = 16
-text = "Coming soon"
 
 [node name="DefensePanel" type="PanelContainer" parent="MarginContainer/VBoxContainer/Body/StrategyColumn"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer/VBoxContainer/Body/StrategyColumn/DefensePanel"]
+[node name="DefenseContent" type="VBoxContainer" parent="MarginContainer/VBoxContainer/Body/StrategyColumn/DefensePanel"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
-[node name="DefenseTitle" type="Label" parent="MarginContainer/VBoxContainer/Body/StrategyColumn/DefensePanel/VBoxContainer"]
+[node name="DefenseTitle" type="Label" parent="MarginContainer/VBoxContainer/Body/StrategyColumn/DefensePanel/DefenseContent"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.55, 0.1, 1)
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 text = "Defensive Strategy"
-
-[node name="DefensePlaceholder" type="Label" parent="MarginContainer/VBoxContainer/Body/StrategyColumn/DefensePanel/VBoxContainer"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.62, 0.65, 0.72, 1)
-theme_override_font_sizes/font_size = 16
-text = "Coming soon"

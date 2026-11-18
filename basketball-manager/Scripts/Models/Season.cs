@@ -17,6 +17,31 @@ public class Season
 	/// <summary>e.g. "2026-27".</summary>
 	public string DisplayName => $"{StartYear}-{(StartYear + 1) % 100:00}";
 
+	private readonly Dictionary<Player, PlayerSeasonStats> _playerStats = new();
+
+	/// <summary>Season stat totals for every player who has played this season (e.g. for league leaders).</summary>
+	public IReadOnlyCollection<PlayerSeasonStats> AllPlayerStats => _playerStats.Values;
+
+	/// <summary>A player's stats this season, or null if they haven't played yet.</summary>
+	public PlayerSeasonStats? StatsFor(Player player) => _playerStats.GetValueOrDefault(player);
+
+	/// <summary>Adds a played game's box scores to each player's season totals.</summary>
+	public void RecordGameStats(Game game)
+	{
+		if (game.HomeStats is null || game.AwayStats is null)
+			throw new InvalidOperationException("Can't record stats for a game that hasn't been played.");
+
+		foreach (var line in game.HomeStats.Players.Concat(game.AwayStats.Players))
+		{
+			if (!_playerStats.TryGetValue(line.Player, out var totals))
+			{
+				totals = new PlayerSeasonStats(line.Player);
+				_playerStats[line.Player] = totals;
+			}
+			totals.Add(line);
+		}
+	}
+
 	public Season(int startYear, IEnumerable<Game> games, DateOnly startDate)
 	{
 		StartYear = startYear;

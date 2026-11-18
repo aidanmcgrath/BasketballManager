@@ -15,6 +15,12 @@ public static class Lineup
 	/// </summary>
 	private static readonly int[] DefaultMinutesByDepth = { 32, 16 };
 
+	/// <summary>
+	/// When covering for an injured player, teammates are only filled up to this many minutes
+	/// (unless there's no other way to cover), so injuries don't create 48-minute workloads.
+	/// </summary>
+	public const int MaxCoverMinutes = 36;
+
 	/// <summary>Sets a sensible starting rotation: at each position, the best players get the most minutes.</summary>
 	public static void AssignDefaultMinutes(Team team)
 	{
@@ -28,6 +34,48 @@ public static class Lineup
 					: 0;
 			}
 		}
+	}
+
+	/// <summary>
+	/// Minutes each player will actually play in a game on <paramref name="date"/>.
+	/// Healthy players get their assigned minutes. An injured player's minutes go to healthy
+	/// teammates: first at the same position, then anyone, best overall first, each filled up to
+	/// <see cref="MaxCoverMinutes"/> (or up to 48 only if nothing else can cover).
+	/// Assigned minutes themselves are never changed, so the rotation returns once players heal.
+	/// </summary>
+	public static Dictionary<Player, int> GetGameMinutes(Team team, DateOnly date)
+	{
+		var minutes = team.Roster.ToDictionary(p => p, p => p.IsInjuredOn(date) ? 0 : p.AssignedMinutes);
+		var healthy = team.Roster.Where(p => !p.IsInjuredOn(date)).OrderByDescending(p => p.Overall).ToList();
+
+		int Fill(int needed, IEnumerable<Player> candidates, int cap)
+		{
+			foreach (var player in candidates)
+			{
+				if (needed == 0)
+					break;
+				int room = cap - minutes[player];
+				if (room <= 0)
+					continue;
+				int added = Math.Min(room, needed);
+				minutes[player] += added;
+				needed -= added;
+			}
+			return needed;
+		}
+
+		var injured = team.Roster
+			.Where(p => p.IsInjuredOn(date) && p.AssignedMinutes > 0)
+			.OrderByDescending(p => p.AssignedMinutes);
+		foreach (var player in injured)
+		{
+			int needed = player.AssignedMinutes;
+			needed = Fill(needed, healthy.Where(p => p.Position == player.Position), MaxCoverMinutes);
+			needed = Fill(needed, healthy, MaxCoverMinutes);
+			Fill(needed, healthy, Player.MaxMinutesPerGame);
+		}
+
+		return minutes;
 	}
 
 	/// <summary>

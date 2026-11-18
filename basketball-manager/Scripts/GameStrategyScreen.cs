@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using Godot;
 
 public partial class GameStrategyScreen : BaseScreen
@@ -10,7 +10,7 @@ public partial class GameStrategyScreen : BaseScreen
 
 	// Fixed column widths (the Minutes slider takes whatever space is left).
 	// Sized to fit the left ~65% of the screen.
-	private const int NameWidth = 170;
+	private const int NameWidth = 250; // name plus room for an injury tag
 	private const int PositionWidth = 50;
 	private const int OverallWidth = 50;
 	private const int SliderMinWidth = 200;
@@ -26,15 +26,21 @@ public partial class GameStrategyScreen : BaseScreen
 	private Label _totalMinutesLabel = null!;
 	private Button _backButton = null!;
 
+	private Season _season = null!;
+	private StrategyPanel<OffensiveStrategy>? _offensePanel;
+	private StrategyPanel<DefensiveStrategy>? _defensePanel;
+
 	public override void _Ready()
 	{
 		// Normally a game is in progress already. The fallbacks let this scene be run on its own with F6.
 		var league = GameSession.League ?? GameSession.StartNewGame();
 		_team = GameSession.SelectedTeam ??= league.Teams[0];
+		_season = league.Season;
 
 		SetUpHeader();
 		BuildColumnHeaders();
 		BuildPlayerRows();
+		BuildStrategyPanels();
 		UpdateTotalMinutes();
 	}
 
@@ -53,11 +59,11 @@ public partial class GameStrategyScreen : BaseScreen
 			UiTheme.CreateBox(UiTheme.PopupBackground, cornerRadius: 6, paddingHorizontal: 12, paddingVertical: 4, border: UiTheme.Border));
 		_totalMinutesLabel = GetNode<Label>("%TotalMinutesLabel");
 
-		// Placeholder panels for offensive/defensive strategy options.
+		// Offensive/defensive strategy panels (padding kept tight so both fit in a 720px-tall window).
 		foreach (var panel in new[] { "%OffensePanel", "%DefensePanel" })
 		{
 			GetNode<PanelContainer>(panel).AddThemeStyleboxOverride("panel",
-				UiTheme.CreateBox(UiTheme.PopupBackground, cornerRadius: 8, paddingHorizontal: 20, paddingVertical: 16, border: UiTheme.Border));
+				UiTheme.CreateBox(UiTheme.PopupBackground, cornerRadius: 8, paddingHorizontal: 18, paddingVertical: 12, border: UiTheme.Border));
 		}
 
 		_backButton = GetNode<Button>("%BackButton");
@@ -71,6 +77,16 @@ public partial class GameStrategyScreen : BaseScreen
 
 	private void BuildColumnHeaders()
 	{
+		var today = UiTheme.GameDate;
+		if (_team.Roster.Any(p => p.IsInjuredOn(today) && p.AssignedMinutes > 0))
+		{
+			var note = UiTheme.CreateLabel(
+				$"Injured players sit out. Their minutes go to healthy teammates at the same position (up to {Lineup.MaxCoverMinutes} min each).",
+				14, UiTheme.MutedText);
+			note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+			GetNode<VBoxContainer>("%ColumnHeaders").AddChild(note);
+		}
+
 		var header = new PanelContainer();
 		header.AddThemeStyleboxOverride("panel", CreateRowStyle(new Color(0, 0, 0, 0)));
 		header.AddChild(BuildCells(
@@ -159,12 +175,221 @@ public partial class GameStrategyScreen : BaseScreen
 				Callable.From(BuildPlayerRows).CallDeferred();
 		};
 
+		var nameCell = new HBoxContainer();
+		nameCell.AddThemeConstantOverride("separation", 8);
+		nameCell.AddChild(UiTheme.CreateLabel(player.ShortName, FontSize));
+		var today = UiTheme.GameDate;
+		if (player.IsInjuredOn(today))
+			nameCell.AddChild(UiTheme.CreateInjuryTag(player.Injury!, today));
+
 		return BuildCells(
-			UiTheme.CreateLabel(player.ShortName, FontSize),
+			nameCell,
 			CellLabel(player.Position.Abbreviation()),
 			CellLabel(player.Overall.ToString(), UiTheme.RatingColor(player.Overall)),
 			slider,
 			minutesLabel);
+	}
+
+	// ---------------------------------------------------------------------
+	// Offensive / defensive strategy
+	// ---------------------------------------------------------------------
+
+	private void BuildStrategyPanels()
+	{
+		_offensePanel = new StrategyPanel<OffensiveStrategy>(
+			GetNode<VBoxContainer>("%OffenseContent"),
+			s => s.DisplayName(), s => s.Description(),
+			() => _team.OffensiveStrategy, s => _team.OffensiveStrategy = s,
+			RefreshStrategyPanels);
+
+		_defensePanel = new StrategyPanel<DefensiveStrategy>(
+			GetNode<VBoxContainer>("%DefenseContent"),
+			s => s.DisplayName(), s => s.Description(),
+			() => _team.DefensiveStrategy, s => _team.DefensiveStrategy = s,
+			RefreshStrategyPanels);
+
+		RefreshStrategyPanels();
+	}
+
+	/// <summary>
+	/// Recomputes every option's value for the current rotation and the next opponent:
+	///   offense = roster fit, plus how it fares against the opponent's defense
+	///   defense = roster fit, plus how it fares against the opponent's offense
+	/// Called whenever a strategy or the minutes change.
+	/// </summary>
+	private void RefreshStrategyPanels()
+	{
+		if (_offensePanel is null || _defensePanel is null)
+			return;
+
+		var nextGame = _season.NextGameFor(_team);
+		var gameDate = nextGame?.Date ?? UiTheme.GameDate;
+		var myMinutes = Lineup.GetGameMinutes(_team, gameDate);
+
+		var offenseFit = System.Enum.GetValues<OffensiveStrategy>()
+			.ToDictionary(s => s, s => OffensiveStrategies.FitPoints(s, myMinutes));
+		var defenseFit = System.Enum.GetValues<DefensiveStrategy>()
+			.ToDictionary(s => s, s => DefensiveStrategies.FitPoints(s, myMinutes));
+
+		if (nextGame is null)
+		{
+			_offensePanel.Refresh(offenseFit, null, "");
+			_defensePanel.Refresh(defenseFit, null, "");
+			return;
+		}
+
+		var opponent = nextGame.OpponentOf(_team);
+		var opponentMinutes = Lineup.GetGameMinutes(opponent, gameDate);
+
+		// Their defense's matchup advantage against each of our offenses is our disadvantage.
+		var offenseMatchup = offenseFit.Keys.ToDictionary(s => s,
+			s => -DefensiveStrategies.MatchupPoints(opponent.DefensiveStrategy, s, myMinutes));
+		var defenseMatchup = defenseFit.Keys.ToDictionary(s => s,
+			s => DefensiveStrategies.MatchupPoints(s, opponent.OffensiveStrategy, opponentMinutes));
+
+		_offensePanel.Refresh(offenseFit, offenseMatchup, $"vs {opponent.Abbreviation}'s {opponent.DefensiveStrategy.DisplayName()}");
+		_defensePanel.Refresh(defenseFit, defenseMatchup, $"vs {opponent.Abbreviation}'s {opponent.OffensiveStrategy.DisplayName()} offense");
+	}
+
+	/// <summary>e.g. "Good (+0.8 pts/game)".</summary>
+	private static string ValueText(double points)
+	{
+		string rating = points switch
+		{
+			>= 1.0 => "Great",
+			>= 0.3 => "Good",
+			> -0.3 => "Neutral",
+			> -1.0 => "Poor",
+			_ => "Bad",
+		};
+		string value = points.ToString("+0.0;-0.0;0.0", System.Globalization.CultureInfo.InvariantCulture);
+		return $"{rating} ({value} pts/game)";
+	}
+
+	private static Color ValueColor(double points) => points switch
+	{
+		>= 0.3 => MinutesOkColor,
+		> -0.3 => UiTheme.Text,
+		> -1.0 => UiTheme.Accent,
+		_ => UiTheme.Injury,
+	};
+
+	/// <summary>
+	/// A strategy picker: six toggle buttons (2 x 3), then the selected option's description,
+	/// roster fit, and matchup against the next opponent. A ★ marks the best overall option.
+	/// </summary>
+	private sealed class StrategyPanel<T> where T : struct, System.Enum
+	{
+		private readonly System.Collections.Generic.Dictionary<T, Button> _buttons = new();
+		private readonly System.Func<T, string> _name;
+		private readonly System.Func<T, string> _description;
+		private readonly System.Func<T> _getSelected;
+		private readonly Label _descriptionLabel;
+		private readonly Label _fitLabel;
+		private readonly Label _matchupLabel;
+
+		public StrategyPanel(
+			VBoxContainer content,
+			System.Func<T, string> name,
+			System.Func<T, string> description,
+			System.Func<T> getSelected,
+			System.Action<T> setSelected,
+			System.Action onChanged)
+		{
+			_name = name;
+			_description = description;
+			_getSelected = getSelected;
+
+			var grid = new GridContainer { Columns = 2 };
+			grid.AddThemeConstantOverride("h_separation", 6);
+			grid.AddThemeConstantOverride("v_separation", 6);
+			content.AddChild(grid);
+
+			var group = new ButtonGroup();
+			foreach (var option in System.Enum.GetValues<T>())
+			{
+				var button = CreateButton(group);
+				button.ButtonPressed = option.Equals(getSelected());
+				button.Pressed += () =>
+				{
+					setSelected(option);
+					onChanged();
+				};
+				grid.AddChild(button);
+				_buttons[option] = button;
+			}
+
+			_descriptionLabel = UiTheme.CreateLabel("", 13, UiTheme.MutedText);
+			_descriptionLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+			content.AddChild(_descriptionLabel);
+
+			_fitLabel = UiTheme.CreateLabel("", 14);
+			content.AddChild(_fitLabel);
+
+			_matchupLabel = UiTheme.CreateLabel("", 14);
+			content.AddChild(_matchupLabel);
+		}
+
+		/// <param name="fit">Roster fit for each option, in points per game.</param>
+		/// <param name="matchup">Matchup value against the next opponent for each option, or null if there's no next game.</param>
+		/// <param name="matchupContext">e.g. "vs LAL's Perimeter offense".</param>
+		public void Refresh(
+			System.Collections.Generic.IReadOnlyDictionary<T, double> fit,
+			System.Collections.Generic.IReadOnlyDictionary<T, double>? matchup,
+			string matchupContext)
+		{
+			double Total(T option) => fit[option] + (matchup?[option] ?? 0);
+			var best = _buttons.Keys.OrderByDescending(Total).First();
+
+			foreach (var (option, button) in _buttons)
+			{
+				button.Text = option.Equals(best) ? $"{_name(option)}  ★" : _name(option);
+
+				string tooltip = $"{_description(option)}\n\nRoster fit: {ValueText(fit[option])}";
+				if (matchup is not null)
+					tooltip += $"\nMatchup {matchupContext}: {ValueText(matchup[option])}\nOverall: {ValueText(Total(option))}";
+				if (option.Equals(best))
+					tooltip += matchup is not null ? "\n★ Best choice for this matchup" : "\n★ Best fit for your current rotation";
+				button.TooltipText = tooltip;
+			}
+
+			var selected = _getSelected();
+			_descriptionLabel.Text = _description(selected);
+
+			_fitLabel.Text = $"Roster fit: {ValueText(fit[selected])}";
+			_fitLabel.AddThemeColorOverride("font_color", ValueColor(fit[selected]));
+
+			_matchupLabel.Visible = matchup is not null;
+			if (matchup is not null)
+			{
+				_matchupLabel.Text = $"Matchup {matchupContext}: {ValueText(matchup[selected])}";
+				_matchupLabel.AddThemeColorOverride("font_color", ValueColor(matchup[selected]));
+			}
+		}
+
+		private static Button CreateButton(ButtonGroup group)
+		{
+			var button = new Button
+			{
+				ToggleMode = true,
+				ButtonGroup = group,
+				SizeFlagsHorizontal = SizeFlags.ExpandFill,
+				CustomMinimumSize = new Vector2(0, 34),
+			};
+			button.AddThemeFontSizeOverride("font_size", 15);
+
+			// The selected option is filled with the accent color so it's obvious at a glance.
+			button.AddThemeStyleboxOverride("normal", UiTheme.CreateBox(UiTheme.RowEven, cornerRadius: 4, border: UiTheme.Border));
+			button.AddThemeStyleboxOverride("hover", UiTheme.CreateBox(UiTheme.RowEven.Lightened(0.08f), cornerRadius: 4, border: UiTheme.Border));
+			button.AddThemeStyleboxOverride("pressed", UiTheme.CreateBox(UiTheme.Accent, cornerRadius: 4));
+			button.AddThemeStyleboxOverride("hover_pressed", UiTheme.CreateBox(UiTheme.Accent.Lightened(0.1f), cornerRadius: 4));
+			button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+			button.AddThemeColorOverride("font_color", UiTheme.Text);
+			button.AddThemeColorOverride("font_hover_color", UiTheme.Text);
+			button.AddThemeColorOverride("font_pressed_color", Colors.Black);
+			button.AddThemeColorOverride("font_hover_pressed_color", Colors.Black);
+			return button;
+		}
 	}
 
 	private int TotalAssignedMinutes() => _team.Roster.Sum(p => p.AssignedMinutes);
@@ -185,6 +410,9 @@ public partial class GameStrategyScreen : BaseScreen
 			: $"Total: {total} / {Lineup.TeamMinutesPerGame} min  ·  must be exactly {Lineup.TeamMinutesPerGame} to leave";
 		_totalMinutesLabel.AddThemeColorOverride("font_color", valid ? MinutesOkColor : UiTheme.Accent);
 
+		// Fit depends on who plays and for how long, so keep it current as sliders move.
+		RefreshStrategyPanels();
+
 		_backButton.Disabled = !valid;
 		_backButton.TooltipText = valid
 			? ""
@@ -192,7 +420,7 @@ public partial class GameStrategyScreen : BaseScreen
 	}
 
 	/// <summary>Lays out one row's cells using the shared column widths, so headers and rows line up.</summary>
-	private static HBoxContainer BuildCells(Label name, Label position, Label overall, Control minutes, Label minutesValue)
+	private static HBoxContainer BuildCells(Control name, Label position, Label overall, Control minutes, Label minutesValue)
 	{
 		var row = new HBoxContainer();
 		row.AddThemeConstantOverride("separation", CellSeparation);

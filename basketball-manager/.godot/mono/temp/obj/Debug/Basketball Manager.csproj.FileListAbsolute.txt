@@ -15,3 +15,4 @@ C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\ob
 C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\obj\Debug\Basketball Manager.pdb
 C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\obj\Debug\Basketball Manager.genruntimeconfig.cache
 C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\obj\Debug\ref\Basketball Manager.dll
+C:\Users\aeuge\Projects\BasketballManager\basketball-manager\.godot\mono\temp\obj\Debug\Basketball Manager.sourcelink.json

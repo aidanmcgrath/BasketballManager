@@ -14,22 +14,33 @@ public partial class MainHubScreen : BaseScreen
 		_team = GameSession.SelectedTeam ??= league.Teams[0];
 		_season = league.Season;
 
-		GetNode<Label>("%DateLabel").Text =
-			_season.CurrentDate.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture);
 		GetNode<Label>("%SeasonLabel").Text = $"{_season.DisplayName} Regular Season  ·  {_team.FullName}";
+		GetNode<PanelContainer>("%NextGameCard").AddThemeStyleboxOverride("panel", UiTheme.CreateBox(
+			UiTheme.PopupBackground, cornerRadius: 10, paddingHorizontal: 32, paddingVertical: 24, border: UiTheme.Border));
 
-		BuildNextGameCard();
+		Refresh();
 
 		GetNode<Button>("%ScheduleButton").Pressed += () => ChangeScreen("ScheduleScreen");
 		GetNode<Button>("%GameStrategyButton").Pressed += () => ChangeScreen("GameStrategyScreen");
 		GetNode<Button>("%ViewRosterButton").Pressed += () => ChangeScreen("RosterScreen");
 	}
 
+	/// <summary>Updates the date and next-game card to match the current state of the season.</summary>
+	private void Refresh()
+	{
+		GetNode<Label>("%DateLabel").Text =
+			_season.CurrentDate.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture);
+		BuildNextGameCard();
+	}
+
 	private void BuildNextGameCard()
 	{
 		var card = GetNode<PanelContainer>("%NextGameCard");
-		card.AddThemeStyleboxOverride("panel", UiTheme.CreateBox(
-			UiTheme.PopupBackground, cornerRadius: 10, paddingHorizontal: 32, paddingVertical: 24, border: UiTheme.Border));
+		foreach (var child in card.GetChildren())
+		{
+			card.RemoveChild(child);
+			child.QueueFree();
+		}
 
 		var content = new VBoxContainer();
 		content.AddThemeConstantOverride("separation", 14);
@@ -64,6 +75,11 @@ public partial class MainHubScreen : BaseScreen
 			isHome ? "Home game" : $"Away game in {opponent.City}",
 			16, UiTheme.MutedText, HorizontalAlignment.Center));
 
+		// Scouting: what the opponent runs, so the user can set their strategy to match.
+		content.AddChild(UiTheme.CreateLabel(
+			$"{opponent.Name}: {opponent.OffensiveStrategy.DisplayName()} offense  ·  {opponent.DefensiveStrategy.DisplayName()} defense",
+			16, UiTheme.Text, HorizontalAlignment.Center));
+
 		var simulateButton = new Button
 		{
 			Text = "Simulate Game",
@@ -93,6 +109,15 @@ public partial class MainHubScreen : BaseScreen
 		return block;
 	}
 
-	// TODO: Run the game simulation, record the result and advance the date.
-	private void OnSimulateGamePressed() => GD.Print("Simulate Game: not implemented yet");
+	private void OnSimulateGamePressed()
+	{
+		var game = GameSession.SimulateNextGame();
+		if (game is null)
+			return;
+
+		// Rebuild the hub (new date, next opponent) after this button's signal finishes,
+		// since the rebuild removes the button that was just pressed.
+		Callable.From(Refresh).CallDeferred();
+		GameResultPopup.Show(this, game, _team);
+	}
 }

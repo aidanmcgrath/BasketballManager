@@ -11,6 +11,12 @@ public class Team
 
 	public List<Player> Roster { get; } = new();
 
+	/// <summary>How the team plays on offense (chosen on the Game Strategy screen).</summary>
+	public OffensiveStrategy OffensiveStrategy { get; set; } = OffensiveStrategy.Balanced;
+
+	/// <summary>How the team plays on defense (chosen on the Game Strategy screen).</summary>
+	public DefensiveStrategy DefensiveStrategy { get; set; } = DefensiveStrategy.ManToMan;
+
 	public Conference Conference => LeagueStructure.ConferenceOf(Division);
 
 	/// <summary>e.g. "Houston Rockets".</summary>

@@ -21,6 +21,9 @@ public static class LeagueFactory
 		{
 			team.Roster.AddRange(PlayerFactory.GenerateRoster(RosterSize, random));
 			Lineup.AssignDefaultMinutes(team);
+			// Every team (including the user's, until they change it) starts with the offense that suits its roster.
+			team.OffensiveStrategy = OffensiveStrategies.BestFit(team, ScheduleGenerator.OpeningDay(FirstSeasonStartYear));
+			team.DefensiveStrategy = DefensiveStrategies.BestFit(team, ScheduleGenerator.OpeningDay(FirstSeasonStartYear));
 		}
 
 		var games = ScheduleGenerator.Generate(teams, FirstSeasonStartYear, random);

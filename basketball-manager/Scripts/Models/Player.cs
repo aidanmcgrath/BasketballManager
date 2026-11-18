@@ -57,6 +57,13 @@ public class Player
 		set => _assignedMinutes = Math.Clamp(value, 0, MaxMinutesPerGame);
 	}
 
+	/// <summary>The player's current or most recent injury. Use <see cref="IsInjuredOn"/> to check if it still applies.</summary>
+	public Injury? Injury { get; set; }
+
+	/// <summary>True if the player is hurt and can't play on <paramref name="date"/>.</summary>
+	public bool IsInjuredOn(DateOnly date) =>
+		Injury is not null && date > Injury.StartDate && date < Injury.ReturnDate;
+
 	public string FullName => $"{FirstName} {LastName}";
 
 	/// <summary>First initial and last name, e.g. "J. Smith".</summary>
