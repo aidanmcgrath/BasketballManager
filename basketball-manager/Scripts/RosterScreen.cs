@@ -30,6 +30,20 @@ public partial class RosterScreen : BaseScreen
 	/// <summary>Shown in stat columns for players who haven't played yet this season.</summary>
 	private const string NoStat = "—";
 
+	/// <summary>Column index used for the Name column when sorting (the others use their index in <see cref="Columns"/>).</summary>
+	private const int NameColumn = -1;
+	private const int OverallColumn = 1;
+
+	/// <summary>
+	/// Columns whose first click sorts ascending (A-Z, PG to C, youngest first).
+	/// Everything else starts with the highest value first.
+	/// </summary>
+	private static readonly int[] AscendingFirstColumns = { NameColumn, 0, 2 };
+
+	// The sort is remembered for the rest of the session, so coming back keeps the same order.
+	private static int _sortColumn = OverallColumn;
+	private static bool _sortDescending = true;
+
 	private Team _team = null!;
 	private Season _season = null!;
 
@@ -66,20 +80,119 @@ public partial class RosterScreen : BaseScreen
 		backButton.Pressed += () => ChangeScreen("MainHub");
 	}
 
+	/// <summary>Clickable column headings. The sorted column is highlighted with a ▲/▼ arrow.</summary>
 	private void BuildColumnHeaders()
 	{
+		var container = GetNode<VBoxContainer>("%ColumnHeaders");
+		ClearChildren(container);
+
 		var header = new PanelContainer();
 		header.AddThemeStyleboxOverride("panel", CreateRowStyle(new Color(0, 0, 0, 0)));
 		header.AddChild(BuildCells(
-			UiTheme.CreateLabel("Name", FontSize, UiTheme.MutedText),
-			Columns.Select(c => UiTheme.CreateLabel(c.Header, FontSize, UiTheme.MutedText)).ToArray()));
-		GetNode<VBoxContainer>("%ColumnHeaders").AddChild(header);
+			CreateSortButton("Name", NameColumn, HorizontalAlignment.Left),
+			Columns.Select((c, i) => CreateSortButton(c.Header, i, HorizontalAlignment.Center)).ToArray()));
+		container.AddChild(header);
+	}
+
+	private Button CreateSortButton(string text, int column, HorizontalAlignment alignment)
+	{
+		bool sorted = column == _sortColumn;
+		var button = new Button
+		{
+			Text = sorted ? $"{text} {(_sortDescending ? "▼" : "▲")}" : text,
+			Flat = true,
+			Alignment = alignment,
+			MouseDefaultCursorShape = CursorShape.PointingHand,
+		};
+		button.AddThemeFontSizeOverride("font_size", FontSize);
+		var color = sorted ? UiTheme.Accent : UiTheme.MutedText;
+		button.AddThemeColorOverride("font_color", color);
+		button.AddThemeColorOverride("font_hover_color", UiTheme.Accent);
+		button.AddThemeColorOverride("font_pressed_color", UiTheme.Accent);
+		button.AddThemeColorOverride("font_focus_color", color);
+		button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+		// No padding, so the heading lines up with the cells below it.
+		foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed" })
+			button.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
+		button.Pressed += () => OnHeaderPressed(column);
+		return button;
+	}
+
+	/// <summary>Clicking the sorted column flips the direction; clicking another column sorts by it.</summary>
+	private void OnHeaderPressed(int column)
+	{
+		if (column == _sortColumn)
+		{
+			_sortDescending = !_sortDescending;
+		}
+		else
+		{
+			_sortColumn = column;
+			_sortDescending = !AscendingFirstColumns.Contains(column);
+		}
+
+		// Rebuilt after this click finishes, since it removes the button that was pressed.
+		Callable.From(() =>
+		{
+			BuildColumnHeaders();
+			BuildPlayerRows();
+		}).CallDeferred();
+	}
+
+	/// <summary>
+	/// The value a player is sorted by in <paramref name="column"/>, or null if they have none
+	/// (season stats before their first game). Players without a value always go last.
+	/// </summary>
+	private System.IComparable? SortKey(Player player, int column)
+	{
+		var stats = _season.StatsFor(player);
+		double? PerGame(System.Func<PlayerSeasonStats, double> value) =>
+			stats is null || stats.GamesPlayed == 0 ? null : value(stats);
+
+		return column switch
+		{
+			NameColumn => $"{player.LastName} {player.FirstName}",
+			0 => (int)player.Position,
+			1 => player.Overall,
+			2 => player.Age,
+			3 => PerGame(s => s.PointsPerGame),
+			4 => PerGame(s => s.AssistsPerGame),
+			5 => PerGame(s => s.ReboundsPerGame),
+			6 => player.Salary,
+			7 => player.ContractYearsRemaining,
+			_ => player.Overall,
+		};
+	}
+
+	/// <summary>The roster in the chosen order; ties go to the higher overall.</summary>
+	private System.Collections.Generic.List<Player> SortedRoster()
+	{
+		var withKeys = _team.Roster.Select(p => (Player: p, Key: SortKey(p, _sortColumn))).ToList();
+		var ordered = withKeys.OrderBy(x => x.Key is null); // players with no value last
+		ordered = _sortDescending
+			? ordered.ThenByDescending(x => x.Key)
+			: ordered.ThenBy(x => x.Key);
+		return ordered
+			.ThenByDescending(x => x.Player.Overall)
+			.ThenBy(x => x.Player.Position)
+			.Select(x => x.Player)
+			.ToList();
+	}
+
+	private static void ClearChildren(Node node)
+	{
+		foreach (var child in node.GetChildren())
+		{
+			node.RemoveChild(child);
+			child.QueueFree();
+		}
 	}
 
 	private void BuildPlayerRows()
 	{
 		var rows = GetNode<VBoxContainer>("%RosterRows");
-		var players = _team.Roster.OrderByDescending(p => p.Overall).ThenBy(p => p.Position).ToList();
+		ClearChildren(rows);
+		var players = SortedRoster();
 		var today = UiTheme.GameDate;
 
 		for (int i = 0; i < players.Count; i++)
@@ -132,7 +245,7 @@ public partial class RosterScreen : BaseScreen
 	/// Lays out one row: a fixed-width name cell, then one cell per entry in <see cref="Columns"/>.
 	/// Headers and player rows both go through here so the columns line up.
 	/// </summary>
-	private static HBoxContainer BuildCells(Control name, params Label[] cells)
+	private static HBoxContainer BuildCells(Control name, params Control[] cells)
 	{
 		var row = new HBoxContainer();
 		row.AddThemeConstantOverride("separation", 8);
@@ -145,7 +258,8 @@ public partial class RosterScreen : BaseScreen
 			var cell = cells[i];
 			cell.CustomMinimumSize = new Vector2(Columns[i].MinWidth, 0);
 			cell.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-			cell.HorizontalAlignment = HorizontalAlignment.Center;
+			if (cell is Label label)
+				label.HorizontalAlignment = HorizontalAlignment.Center;
 			row.AddChild(cell);
 		}
 		return row;
