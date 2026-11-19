@@ -34,6 +34,28 @@ public abstract partial class BaseScreen : Control
 	}
 
 	/// <summary>
+	/// A "Draft Prospects" button for offseason screen headers: opens a read-only preview of the draft class
+	/// and the user's picks. Its Back button returns to <paramref name="returnTo"/>.
+	/// </summary>
+	protected Button CreateDraftPreviewButton(string returnTo)
+	{
+		var button = new Button
+		{
+			Text = "Draft Prospects",
+			CustomMinimumSize = new Vector2(160, 38),
+			SizeFlagsVertical = SizeFlags.ShrinkCenter,
+		};
+		button.AddThemeFontSizeOverride("font_size", 17);
+		button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+		button.Pressed += () =>
+		{
+			DraftScreen.PreviewReturnTo = returnTo;
+			ChangeScreen("DraftScreen");
+		};
+		return button;
+	}
+
+	/// <summary>
 	/// Plays the user's next game (plus the league's games around it), saves, and opens the
 	/// game summary screen. Does nothing if the game can't be played (season over, or an injured
 	/// player still has minutes).

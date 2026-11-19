@@ -72,4 +72,31 @@ public class Offseason
 
 	/// <summary>The draft, or null until the Draft step is reached.</summary>
 	public Draft? Draft { get; set; }
+
+	/// <summary>True once players have aged and developed this offseason.</summary>
+	public bool ProgressionApplied { get; set; }
+
+	/// <summary>The user's players before progression (to show how each one changed).</summary>
+	public List<PlayerProgression> Progressions { get; } = new();
+}
+
+/// <summary>A player's age, overall and ratings before this offseason's progression.</summary>
+public class PlayerProgression
+{
+	public Player Player { get; }
+	public int OldAge { get; }
+	public int OldOverall { get; }
+
+	/// <summary>Ratings in <see cref="RatingType"/> order.</summary>
+	public int[] OldRatings { get; }
+
+	public PlayerProgression(Player player, int oldAge, int oldOverall, int[] oldRatings)
+	{
+		Player = player;
+		OldAge = oldAge;
+		OldOverall = oldOverall;
+		OldRatings = oldRatings;
+	}
+
+	public int OldRating(RatingType type) => (int)type < OldRatings.Length ? OldRatings[(int)type] : Player.Ratings.Get(type);
 }

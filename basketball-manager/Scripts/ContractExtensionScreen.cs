@@ -81,6 +81,7 @@ public partial class ContractExtensionScreen : BaseScreen
 		_payrollLabel = UiTheme.CreateLabel("", 18, _team.Colors.TextOnPrimary with { A = 0.9f });
 		row.AddChild(_payrollLabel);
 		row.AddThemeConstantOverride("separation", 20);
+		row.AddChild(CreateDraftPreviewButton("ContractExtensionScreen"));
 		row.AddChild(CreateRosterButton("ContractExtensionScreen"));
 		return header;
 	}

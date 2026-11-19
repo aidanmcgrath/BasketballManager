@@ -224,6 +224,14 @@ public static class GameSession
 		EnsureOffseasonStepStarted(random);
 	}
 
+	/// <summary>Finishes the offseason and starts the next season (new schedule, opening night).</summary>
+	public static void StartNewSeason(Random? random = null)
+	{
+		if (League is not { } league || SelectedTeam is null || league.Season.Offseason is not { Stage: OffseasonStage.NewSeason })
+			return;
+		NewSeasonManager.Start(league, SelectedTeam, random ?? Random.Shared);
+	}
+
 	/// <summary>
 	/// Sets up the Contract Extensions step the first time it's reached: the finished season comes off
 	/// every contract, and talks open with the user's players whose deals are up.
@@ -236,12 +244,29 @@ public static class GameSession
 			ContractManager.BeginExtensions(league, SelectedTeam, offseason, random ?? Random.Shared);
 		if (offseason.Stage == OffseasonStage.FreeAgency && !offseason.FreeAgencyStarted)
 			FreeAgencyManager.Begin(league, offseason, random ?? Random.Shared);
-		if (offseason.Stage == OffseasonStage.Draft && offseason.Draft is null)
+		if (offseason.Stage == OffseasonStage.Progression && !offseason.ProgressionApplied)
+		{
+			var rookies = offseason.Draft?.Prospects.Select(p => p.Player).ToHashSet() ?? new HashSet<Player>();
+			offseason.Progressions.AddRange(ProgressionSimulator.Run(league, SelectedTeam, rookies, random ?? Random.Shared));
+			offseason.ProgressionApplied = true;
+		}
+		if (offseason.Stage == OffseasonStage.Draft)
 		{
 			// Teams picking before the user go right away, so the user arrives on the clock.
-			offseason.Draft = DraftManager.Create(league, random ?? Random.Shared);
-			DraftManager.SimulateUntilUserPick(league, offseason.Draft, SelectedTeam, random ?? Random.Shared);
+			EnsureDraftCreated(random);
+			DraftManager.SimulateUntilUserPick(league, offseason.Draft!, SelectedTeam, random ?? Random.Shared);
 		}
+	}
+
+	/// <summary>
+	/// Creates this year's draft class and pick order if it doesn't exist yet. It can be created before the
+	/// Draft step so the user can preview the prospects (no picks are made until the Draft step itself).
+	/// </summary>
+	public static Draft? EnsureDraftCreated(Random? random = null)
+	{
+		if (League is not { } league || league.Season.Offseason is not { } offseason)
+			return null;
+		return offseason.Draft ??= DraftManager.Create(league, random ?? Random.Shared);
 	}
 
 	/// <summary>The user drafts a prospect, then the other teams pick until the user is on the clock again.</summary>

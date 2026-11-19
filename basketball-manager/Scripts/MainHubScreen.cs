@@ -334,6 +334,8 @@ public partial class MainHubScreen : BaseScreen
 		OffseasonStage.ContractExtensions => "ContractExtensionScreen",
 		OffseasonStage.FreeAgency => "FreeAgencyScreen",
 		OffseasonStage.Draft => "DraftScreen",
+		OffseasonStage.Progression => "ProgressionScreen",
+		OffseasonStage.NewSeason => "NewSeasonScreen",
 		_ => null,
 	};
 

@@ -138,6 +138,14 @@ public static class SaveManager
 				Negotiations = offseason.Negotiations.Select(n => ToData(n, playerIds)).ToList(),
 				FreeAgencyStarted = offseason.FreeAgencyStarted,
 				FreeAgentTalks = offseason.FreeAgentTalks.Select(n => ToData(n, playerIds)).ToList(),
+				ProgressionApplied = offseason.ProgressionApplied,
+				Progressions = offseason.Progressions.Where(p => playerIds.ContainsKey(p.Player)).Select(p => new ProgressionData
+				{
+					PlayerId = playerIds[p.Player],
+					OldAge = p.OldAge,
+					OldOverall = p.OldOverall,
+					OldRatings = p.OldRatings,
+				}).ToList(),
 				Draft = draft is null ? null : new DraftData
 				{
 					Year = draft.Year,
@@ -313,6 +321,10 @@ public static class SaveManager
 				n.LastReaction, n.LastResponse, n.IsFreeAgent, n.SignedWith is null ? null : teams[n.SignedWith]);
 			offseason.Negotiations.AddRange(offseasonData.Negotiations.Select(Restore));
 			offseason.FreeAgentTalks.AddRange(offseasonData.FreeAgentTalks.Select(Restore));
+			offseason.ProgressionApplied = offseasonData.ProgressionApplied;
+			offseason.Progressions.AddRange(offseasonData.Progressions
+				.Where(p => players.ContainsKey(p.PlayerId))
+				.Select(p => new PlayerProgression(players[p.PlayerId], p.OldAge, p.OldOverall, p.OldRatings)));
 
 			if (offseasonData.Draft is { } draftData)
 			{
@@ -468,6 +480,16 @@ public static class SaveManager
 		public List<PlayerData> RetiredPlayers { get; set; } = new();
 		public List<RetirementData> Retirements { get; set; } = new();
 		public DraftData? Draft { get; set; }
+		public bool ProgressionApplied { get; set; }
+		public List<ProgressionData> Progressions { get; set; } = new();
+	}
+
+	private class ProgressionData
+	{
+		public int PlayerId { get; set; }
+		public int OldAge { get; set; }
+		public int OldOverall { get; set; }
+		public int[] OldRatings { get; set; } = Array.Empty<int>();
 	}
 
 	private class DraftData

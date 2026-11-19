@@ -103,6 +103,7 @@ public partial class FreeAgencyScreen : BaseScreen
 		_headerInfo = UiTheme.CreateLabel("", 18, _team.Colors.TextOnPrimary with { A = 0.9f });
 		row.AddChild(_headerInfo);
 		row.AddThemeConstantOverride("separation", 20);
+		row.AddChild(CreateDraftPreviewButton("FreeAgencyScreen"));
 		row.AddChild(CreateRosterButton("FreeAgencyScreen"));
 		return header;
 	}

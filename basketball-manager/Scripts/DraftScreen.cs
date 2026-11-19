@@ -32,7 +32,19 @@ public partial class DraftScreen : BaseScreen
 	private VBoxContainer _board = null!;
 	private Button _continueButton = null!;
 
-	private bool IsCurrentStep => _league.Season.Offseason!.Stage == OffseasonStage.Draft;
+	/// <summary>
+	/// Set by screens that open a preview of the draft before the Draft step (where Back returns to).
+	/// Ignored once the Draft step has been reached.
+	/// </summary>
+	public static string? PreviewReturnTo { get; set; }
+
+	/// <summary>True when looking ahead at the draft class from an earlier offseason step (read-only).</summary>
+	private bool _preview;
+
+	private Position? _positionFilter;
+	private HBoxContainer _filters = null!;
+
+	private bool IsCurrentStep => !_preview && _league.Season.Offseason!.Stage == OffseasonStage.Draft;
 	private bool UserOnClock => _draft.CurrentPick?.Team == _team;
 	private bool RosterFull => _team.Roster.Count >= FreeAgencyManager.MaxRosterSize;
 
@@ -50,10 +62,20 @@ public partial class DraftScreen : BaseScreen
 			GameSession.SimulateRestOfPlayoffs();
 			GameSession.StartOffseason();
 		}
-		while (season.Offseason!.Stage < OffseasonStage.Draft)
-			GameSession.FinishOffseasonStage();
-		GameSession.EnsureOffseasonStepStarted();
-		_draft = season.Offseason.Draft!;
+		_preview = PreviewReturnTo is not null && season.Offseason!.Stage < OffseasonStage.Draft;
+		if (_preview)
+		{
+			// Just looking: create the draft class if needed, but don't make any picks.
+			_draft = GameSession.EnsureDraftCreated()!;
+		}
+		else
+		{
+			PreviewReturnTo = null;
+			while (season.Offseason!.Stage < OffseasonStage.Draft)
+				GameSession.FinishOffseasonStage();
+			GameSession.EnsureOffseasonStepStarted();
+			_draft = season.Offseason.Draft!;
+		}
 
 		var content = GetNode<VBoxContainer>("%Content");
 		content.AddChild(BuildHeader());
@@ -72,6 +94,9 @@ public partial class DraftScreen : BaseScreen
 		_yourPicks = UiTheme.CreateLabel("", 14, UiTheme.MutedText);
 		titleRow.AddChild(_yourPicks);
 		left.AddChild(titleRow);
+		_filters = new HBoxContainer();
+		_filters.AddThemeConstantOverride("separation", 6);
+		left.AddChild(_filters);
 		_prospectHeader = ProspectHeaderRow();
 		left.AddChild(_prospectHeader);
 		var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
@@ -108,7 +133,7 @@ public partial class DraftScreen : BaseScreen
 			UiTheme.CreateBox(_team.Colors.Primary, cornerRadius: 6, paddingHorizontal: 16, paddingVertical: 8));
 		var row = new HBoxContainer();
 		header.AddChild(row);
-		var title = UiTheme.CreateLabel($"{_draft.Year} NBA Draft", 28, _team.Colors.TextOnPrimary);
+		var title = UiTheme.CreateLabel(_preview ? $"{_draft.Year} NBA Draft Preview" : $"{_draft.Year} NBA Draft", 28, _team.Colors.TextOnPrimary);
 		title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 		row.AddChild(title);
 		_status = UiTheme.CreateLabel("", 18, _team.Colors.TextOnPrimary);
@@ -122,7 +147,11 @@ public partial class DraftScreen : BaseScreen
 	{
 		var footer = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
 		footer.AddThemeConstantOverride("separation", 20);
-		_continueButton = new Button { Text = IsCurrentStep ? "Continue" : "Back to Hub", CustomMinimumSize = new Vector2(200, 46) };
+		_continueButton = new Button
+		{
+			Text = _preview ? "< Back" : IsCurrentStep ? "Continue" : "Back to Hub",
+			CustomMinimumSize = new Vector2(200, 46),
+		};
 		_continueButton.AddThemeFontSizeOverride("font_size", 19);
 		_continueButton.Pressed += OnContinuePressed;
 		footer.AddChild(_continueButton);
@@ -152,15 +181,18 @@ public partial class DraftScreen : BaseScreen
 
 	private void Refresh()
 	{
-		if (_draft.CurrentPick is { } pick)
+		if (_preview)
+			_status.Text = "The draft is held after free agency";
+		else if (_draft.CurrentPick is { } pick)
 			_status.Text = UserOnClock
 				? $"Round {pick.Round}, Pick {pick.PickInRound} (#{pick.Number})  ·  You're on the clock!"
 				: $"Round {pick.Round}, Pick {pick.PickInRound}  ·  {pick.Team.Abbreviation} on the clock";
 		else
 			_status.Text = "Draft complete";
 
-		var yours = _draft.Picks.Where(p => p.Team == _team).Select(p => $"#{p.Number}").ToList();
+		var yours = _draft.Picks.Where(p => p.Team == _team).Select(p => $"#{p.Number} (Rd {p.Round})").ToList();
 		_yourPicks.Text = yours.Count == 0 ? "You have no picks" : $"Your picks: {string.Join(", ", yours)}";
+		_yourPicks.AddThemeColorOverride("font_color", UiTheme.Accent);
 
 		if (_selected is not null && _draft.PickOf(_selected) is not null)
 			_selected = null;
@@ -170,6 +202,9 @@ public partial class DraftScreen : BaseScreen
 		bool signing = _draft.IsComplete;
 		_leftTitle.Text = signing ? "YOUR DRAFT PICKS" : "AVAILABLE PROSPECTS";
 		_prospectHeader.Visible = !signing;
+		_filters.Visible = !signing;
+		if (!signing)
+			BuildFilters();
 		if (signing)
 			BuildSigningList();
 		else
@@ -307,12 +342,44 @@ public partial class DraftScreen : BaseScreen
 		return row;
 	}
 
+	/// <summary>All / PG / SG / SF / PF / C toggles for the prospect list.</summary>
+	private void BuildFilters()
+	{
+		ClearChildren(_filters);
+		var group = new ButtonGroup();
+		foreach (var position in new Position?[] { null }.Concat(System.Enum.GetValues<Position>().Select(p => (Position?)p)))
+		{
+			var button = new Button
+			{
+				Text = position?.Abbreviation() ?? "All",
+				ToggleMode = true,
+				ButtonGroup = group,
+				ButtonPressed = position == _positionFilter,
+				CustomMinimumSize = new Vector2(52, 30),
+			};
+			button.AddThemeFontSizeOverride("font_size", 14);
+			button.AddThemeStyleboxOverride("normal", UiTheme.CreateBox(UiTheme.RowEven, cornerRadius: 4, border: UiTheme.Border));
+			button.AddThemeStyleboxOverride("hover", UiTheme.CreateBox(UiTheme.RowEven.Lightened(0.08f), cornerRadius: 4, border: UiTheme.Border));
+			button.AddThemeStyleboxOverride("pressed", UiTheme.CreateBox(UiTheme.Accent, cornerRadius: 4));
+			button.AddThemeStyleboxOverride("hover_pressed", UiTheme.CreateBox(UiTheme.Accent.Lightened(0.1f), cornerRadius: 4));
+			button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+			button.AddThemeColorOverride("font_pressed_color", Colors.Black);
+			button.AddThemeColorOverride("font_hover_pressed_color", Colors.Black);
+			button.Pressed += () =>
+			{
+				_positionFilter = position;
+				Callable.From(Refresh).CallDeferred();
+			};
+			_filters.AddChild(button);
+		}
+	}
+
 	private void BuildProspects()
 	{
 		ClearChildren(_prospectList);
-		var available = _draft.Available.ToList();
+		var available = _draft.Available.Where(p => _positionFilter is null || p.Player.Position == _positionFilter).ToList();
 		if (available.Count == 0)
-			_prospectList.AddChild(UiTheme.CreateLabel("No prospects left.", 16, UiTheme.MutedText));
+			_prospectList.AddChild(UiTheme.CreateLabel("No prospects left here.", 16, UiTheme.MutedText));
 		for (int i = 0; i < available.Count; i++)
 			_prospectList.AddChild(ProspectRow(available[i], i));
 	}
@@ -385,6 +452,16 @@ public partial class DraftScreen : BaseScreen
 		ClearChildren(_actionBar);
 		_actionBar.AddChild(new HSeparator());
 
+		if (_preview)
+		{
+			var picks = _draft.Picks.Where(p => p.Team == _team).Select(p => $"#{p.Number}").ToList();
+			_actionBar.AddChild(UiTheme.CreateLabel(picks.Count == 0
+				? "Preview only: you don't have a pick in this draft."
+				: $"Preview only: you'll pick at {string.Join(" and ", picks)}. Projections may change as the draft unfolds.",
+				16, UiTheme.Text));
+			return;
+		}
+
 		if (!IsCurrentStep || _draft.IsComplete)
 		{
 			int undecided = _draft.UndecidedPicks(_team).Count();
@@ -434,7 +511,7 @@ public partial class DraftScreen : BaseScreen
 			if (pick.PickInRound == 1)
 				_board.AddChild(UiTheme.CreateLabel($"ROUND {pick.Round}", 13, UiTheme.MutedText));
 
-			bool isCurrent = pick == _draft.CurrentPick;
+			bool isCurrent = !_preview && pick == _draft.CurrentPick;
 			bool isUser = pick.Team == _team;
 			var row = BoardRow(pick, isCurrent, isUser);
 			if (isCurrent)
@@ -496,6 +573,13 @@ public partial class DraftScreen : BaseScreen
 
 	private void OnContinuePressed()
 	{
+		if (_preview)
+		{
+			string back = PreviewReturnTo ?? "MainHub";
+			PreviewReturnTo = null;
+			ChangeScreen(back);
+			return;
+		}
 		if (IsCurrentStep)
 		{
 			GameSession.FinishOffseasonStage();

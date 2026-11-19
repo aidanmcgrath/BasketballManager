@@ -30,3 +30,4 @@ res://Scripts/CoachingAdjustmentsScreen.cs
 res://Scripts/StrategyWarningScreen.cs
 res://Scripts/Managers/SeasonManager.cs
 res://Scripts/GameStrategyScreen.cs
+res://Scripts/NewSeasonScreen.cs
