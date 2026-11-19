@@ -101,6 +101,17 @@ public static class SaveManager
 		var playerIds = new Dictionary<Player, int>();
 		foreach (var player in league.Teams.SelectMany(t => t.Roster))
 			playerIds[player] = playerIds.Count + 1;
+		// Retired players are off every roster but still appear in this season's box scores.
+		var retirements = season.Offseason?.Retirements ?? new List<Retirement>();
+		foreach (var retirement in retirements)
+			playerIds.TryAdd(retirement.Player, playerIds.Count + 1);
+		foreach (var player in league.FreeAgents)
+			playerIds.TryAdd(player, playerIds.Count + 1);
+		// Undrafted prospects aren't on a roster or (until the draft ends) in free agency.
+		var draft = season.Offseason?.Draft;
+		var unattachedProspects = draft?.Prospects.Select(p => p.Player).Where(p => !playerIds.ContainsKey(p)).ToList() ?? new List<Player>();
+		foreach (var player in unattachedProspects)
+			playerIds.TryAdd(player, playerIds.Count + 1);
 
 		var file = new SaveFile
 		{
@@ -119,6 +130,45 @@ public static class SaveManager
 			Games = season.Games.Select(game => ToData(game, playerIds)).ToList(),
 			// Only played postseason games are stored; the bracket is rebuilt from the standings and these results.
 			PlayoffGames = season.Playoffs?.AllGames.Where(g => g.IsPlayed).Select(game => ToData(game, playerIds)).ToList(),
+			FreeAgents = league.FreeAgents.Count == 0 ? null : league.FreeAgents.Select(p => ToData(p, playerIds[p])).ToList(),
+			Offseason = season.Offseason is not { } offseason ? null : new OffseasonData
+			{
+				Stage = offseason.Stage,
+				ExtensionsStarted = offseason.ExtensionsStarted,
+				Negotiations = offseason.Negotiations.Select(n => ToData(n, playerIds)).ToList(),
+				FreeAgencyStarted = offseason.FreeAgencyStarted,
+				FreeAgentTalks = offseason.FreeAgentTalks.Select(n => ToData(n, playerIds)).ToList(),
+				Draft = draft is null ? null : new DraftData
+				{
+					Year = draft.Year,
+					ProspectPlayers = unattachedProspects.Select(p => ToData(p, playerIds[p])).ToList(),
+					Prospects = draft.Prospects.Select(p => new ProspectData
+					{
+						PlayerId = playerIds[p.Player],
+						EstimatedOverall = p.EstimatedOverall,
+						ProjectedPick = p.ProjectedPick,
+						RangeLow = p.RangeLow,
+						RangeHigh = p.RangeHigh,
+					}).ToList(),
+					Picks = draft.Picks.Select(p => new PickData
+					{
+						Team = p.Team.Abbreviation,
+						SelectionPlayerId = p.Selection is null ? null : playerIds[p.Selection.Player],
+						Skipped = p.Skipped,
+						Signed = p.Signed,
+					}).ToList(),
+				},
+				RetiredPlayers = retirements.Select(r => ToData(r.Player, playerIds[r.Player])).ToList(),
+				Retirements = retirements.Select(r => new RetirementData
+				{
+					PlayerId = playerIds[r.Player],
+					Team = r.Team.Abbreviation,
+					Age = r.Age,
+					Overall = r.Overall,
+					Career = r.Career,
+					InjuryReason = r.InjuryReason,
+				}).ToList(),
+			},
 		};
 
 		WriteAtomically(SavePath(slot), JsonSerializer.Serialize(file, JsonOptions));
@@ -144,6 +194,23 @@ public static class SaveManager
 		Injuries = game.Injuries.Count == 0 ? null : game.Injuries.Select(i => ToData(i, playerIds[i.Player])).ToList(),
 	};
 
+	private static NegotiationData ToData(ContractNegotiation n, Dictionary<Player, int> playerIds) => new()
+	{
+		PlayerId = playerIds[n.Player],
+		AskingYears = n.AskingYears,
+		OriginalAskingSalary = n.OriginalAskingSalary,
+		AskingSalary = n.AskingSalary,
+		MinimumSalary = n.MinimumSalary,
+		OffersMade = n.OffersMade,
+		Status = n.Status,
+		SignedYears = n.SignedYears,
+		SignedSalary = n.SignedSalary,
+		LastReaction = n.LastReaction,
+		LastResponse = n.LastResponse,
+		IsFreeAgent = n.IsFreeAgent,
+		SignedWith = n.SignedWith?.Abbreviation,
+	};
+
 	private static PlayerData ToData(Player p, int id) => new()
 	{
 		Id = id,
@@ -158,6 +225,7 @@ public static class SaveManager
 		ContractYearsRemaining = p.ContractYearsRemaining,
 		AssignedMinutes = p.AssignedMinutes,
 		Ratings = Enum.GetValues<RatingType>().Select(r => p.Ratings.Get(r)).ToArray(),
+		Career = p.CareerHistory,
 		Injury = p.Injury is null ? null : ToData(p.Injury, id),
 	};
 
@@ -206,6 +274,17 @@ public static class SaveManager
 			}
 		}
 
+		// Retired players aren't on a roster, but box scores from this season still refer to them.
+		foreach (var playerData in file.Offseason?.RetiredPlayers ?? new List<PlayerData>())
+			players[playerData.Id] = FromData(playerData);
+		var freeAgents = new List<Player>();
+		foreach (var playerData in file.FreeAgents ?? new List<PlayerData>())
+		{
+			var player = FromData(playerData);
+			players[playerData.Id] = player;
+			freeAgents.Add(player);
+		}
+
 		var games = new List<Game>(file.Games.Count);
 		foreach (var gameData in file.Games)
 		{
@@ -221,7 +300,59 @@ public static class SaveManager
 		if (file.PlayoffGames is not null && season.IsRegularSeasonComplete)
 			season.Playoffs = RebuildPlayoffs(season, file.PlayoffGames, players);
 
+		if (file.Offseason is { } offseasonData)
+		{
+			var offseason = new Offseason
+			{
+				Stage = offseasonData.Stage,
+				ExtensionsStarted = offseasonData.ExtensionsStarted,
+				FreeAgencyStarted = offseasonData.FreeAgencyStarted,
+			};
+			ContractNegotiation Restore(NegotiationData n) => ContractNegotiation.Restore(players[n.PlayerId], n.AskingYears,
+				n.OriginalAskingSalary, n.AskingSalary, n.MinimumSalary, n.OffersMade, n.Status, n.SignedYears, n.SignedSalary,
+				n.LastReaction, n.LastResponse, n.IsFreeAgent, n.SignedWith is null ? null : teams[n.SignedWith]);
+			offseason.Negotiations.AddRange(offseasonData.Negotiations.Select(Restore));
+			offseason.FreeAgentTalks.AddRange(offseasonData.FreeAgentTalks.Select(Restore));
+
+			if (offseasonData.Draft is { } draftData)
+			{
+				foreach (var playerData in draftData.ProspectPlayers)
+					players[playerData.Id] = FromData(playerData);
+				var draft = new Draft(draftData.Year);
+				var prospects = new Dictionary<int, DraftProspect>();
+				foreach (var p in draftData.Prospects)
+				{
+					var prospect = new DraftProspect(players[p.PlayerId], p.EstimatedOverall)
+					{
+						ProjectedPick = p.ProjectedPick,
+						RangeLow = p.RangeLow,
+						RangeHigh = p.RangeHigh,
+					};
+					prospects[p.PlayerId] = prospect;
+					draft.Prospects.Add(prospect);
+				}
+				for (int i = 0; i < draftData.Picks.Count; i++)
+				{
+					var p = draftData.Picks[i];
+					var pickTeam = teams[p.Team];
+					var selection = p.SelectionPlayerId is { } id ? prospects[id] : null;
+					draft.Picks.Add(new DraftPick(i + 1, i / 30 + 1, i % 30 + 1, pickTeam)
+					{
+						Selection = selection,
+						Skipped = p.Skipped,
+						// Older saves didn't record this: a drafted player already on the team was signed.
+						Signed = p.Signed ?? (selection is not null && pickTeam.Roster.Contains(selection.Player) ? true : null),
+					});
+				}
+				offseason.Draft = draft;
+			}
+			foreach (var r in offseasonData.Retirements)
+				offseason.Retirements.Add(new Retirement(players[r.PlayerId], teams[r.Team], r.Age, r.Overall, r.Career, r.InjuryReason));
+			season.Offseason = offseason;
+		}
+
 		var league = new League(teams.Values.ToList(), season);
+		league.FreeAgents.AddRange(freeAgents);
 		var coach = new Coach(file.Coach.FirstName, file.Coach.LastName) { HasSeenPlayoffIntro = file.Coach.HasSeenPlayoffIntro };
 		return new LoadedGame(league, teams[file.UserTeam], coach);
 	}
@@ -277,6 +408,7 @@ public static class SaveManager
 			Salary = d.Salary,
 			ContractYearsRemaining = d.ContractYearsRemaining,
 			AssignedMinutes = d.AssignedMinutes,
+			CareerHistory = d.Career ?? new CareerStats(),
 		};
 		var ratingTypes = Enum.GetValues<RatingType>();
 		for (int i = 0; i < ratingTypes.Length && i < d.Ratings.Length; i++)
@@ -318,6 +450,78 @@ public static class SaveManager
 
 		/// <summary>Played play-in and playoff games, or null before the postseason (older saves don't have it).</summary>
 		public List<GameData>? PlayoffGames { get; set; }
+
+		/// <summary>The offseason so far, or null before it starts.</summary>
+		public OffseasonData? Offseason { get; set; }
+
+		/// <summary>Players without a team, or null if there are none.</summary>
+		public List<PlayerData>? FreeAgents { get; set; }
+	}
+
+	private class OffseasonData
+	{
+		public OffseasonStage Stage { get; set; }
+		public bool ExtensionsStarted { get; set; }
+		public List<NegotiationData> Negotiations { get; set; } = new();
+		public bool FreeAgencyStarted { get; set; }
+		public List<NegotiationData> FreeAgentTalks { get; set; } = new();
+		public List<PlayerData> RetiredPlayers { get; set; } = new();
+		public List<RetirementData> Retirements { get; set; } = new();
+		public DraftData? Draft { get; set; }
+	}
+
+	private class DraftData
+	{
+		public int Year { get; set; }
+
+		/// <summary>Prospects who aren't on a roster or in free agency (so aren't saved anywhere else).</summary>
+		public List<PlayerData> ProspectPlayers { get; set; } = new();
+		public List<ProspectData> Prospects { get; set; } = new();
+		public List<PickData> Picks { get; set; } = new();
+	}
+
+	private class ProspectData
+	{
+		public int PlayerId { get; set; }
+		public double EstimatedOverall { get; set; }
+		public int ProjectedPick { get; set; }
+		public int RangeLow { get; set; }
+		public int RangeHigh { get; set; }
+	}
+
+	private class PickData
+	{
+		public string Team { get; set; } = "";
+		public int? SelectionPlayerId { get; set; }
+		public bool Skipped { get; set; }
+		public bool? Signed { get; set; }
+	}
+
+	private class NegotiationData
+	{
+		public int PlayerId { get; set; }
+		public int AskingYears { get; set; }
+		public decimal OriginalAskingSalary { get; set; }
+		public decimal AskingSalary { get; set; }
+		public decimal MinimumSalary { get; set; }
+		public int OffersMade { get; set; }
+		public NegotiationStatus Status { get; set; }
+		public int? SignedYears { get; set; }
+		public decimal? SignedSalary { get; set; }
+		public OfferReaction? LastReaction { get; set; }
+		public string? LastResponse { get; set; }
+		public bool IsFreeAgent { get; set; }
+		public string? SignedWith { get; set; }
+	}
+
+	private class RetirementData
+	{
+		public int PlayerId { get; set; }
+		public string Team { get; set; } = "";
+		public int Age { get; set; }
+		public int Overall { get; set; }
+		public CareerStats Career { get; set; } = new();
+		public string? InjuryReason { get; set; }
 	}
 
 	private class CoachData
@@ -350,6 +554,9 @@ public static class SaveManager
 		public int AssignedMinutes { get; set; }
 		public int[] Ratings { get; set; } = Array.Empty<int>();
 		public InjuryData? Injury { get; set; }
+
+		/// <summary>Career totals before the current season (older saves don't have it).</summary>
+		public CareerStats? Career { get; set; }
 	}
 
 	private class InjuryData

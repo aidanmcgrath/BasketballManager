@@ -169,6 +169,27 @@ public static class PlayerFactory
 	}
 
 	/// <summary>
+	/// Generates a draft prospect: a player with no NBA experience, no contract yet, and the given overall and age.
+	/// </summary>
+	public static Player GenerateProspect(Position position, int targetOverall, int age, Random random)
+	{
+		var player = new Player(
+			Pick(FirstNames, random),
+			Pick(LastNames, random),
+			position,
+			RollHeight(position, random),
+			weightPounds: 0);
+
+		RollRatings(player, targetOverall, random);
+		player.WeightPounds = RollWeight(player, random);
+		player.Age = age;
+		player.YearsOfExperience = 0;
+		player.ContractYearsRemaining = 0;
+		player.Salary = (decimal)MinSalaryMillions;
+		return player;
+	}
+
+	/// <summary>
 	/// Generates a full roster with an even spread of positions
 	/// (with 15 players: three at each of PG, SG, SF, PF and C).
 	/// </summary>

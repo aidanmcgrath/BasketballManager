@@ -7,6 +7,9 @@ public class League
 	/// <summary>The season currently being played.</summary>
 	public Season Season { get; }
 
+	/// <summary>Players without a team (e.g. whose contracts expired and weren't re-signed).</summary>
+	public List<Player> FreeAgents { get; } = new();
+
 	public League(IReadOnlyList<Team> teams, Season season)
 	{
 		Teams = teams;

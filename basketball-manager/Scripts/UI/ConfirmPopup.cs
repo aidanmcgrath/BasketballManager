@@ -29,9 +29,7 @@ public static class ConfirmPopup
 
 		content.AddChild(UiTheme.CreateLabel(title, 22, destructive ? UiTheme.Injury : UiTheme.Accent));
 
-		var messageLabel = UiTheme.CreateLabel(message, 16);
-		messageLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-		content.AddChild(messageLabel);
+		content.AddChild(UiTheme.CreateWrappedLabel(message, PopupWidth));
 
 		var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
 		buttons.AddThemeConstantOverride("separation", 10);
@@ -62,7 +60,7 @@ public static class ConfirmPopup
 
 		parent.AddChild(popup);
 		popup.PopupHide += popup.QueueFree;
-		popup.PopupCentered();
+		UiTheme.ShowFitted(popup);
 		return popup;
 	}
 }

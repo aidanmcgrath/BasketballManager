@@ -38,6 +38,32 @@ public static class UiTheme
 		return tag;
 	}
 
+	/// <summary>
+	/// Opens a popup centered on screen and sized to its contents. After the first layout pass (when wrapped
+	/// text knows its real width and height), it shrinks to fit and re-centers, so it's never taller than needed.
+	/// </summary>
+	public static void ShowFitted(PopupPanel popup)
+	{
+		popup.PopupCentered();
+		Callable.From(() =>
+		{
+			if (!GodotObject.IsInstanceValid(popup) || !popup.Visible)
+				return;
+			popup.ResetSize();
+			popup.MoveToCenter();
+		}).CallDeferred();
+	}
+
+	/// <summary>A word-wrapping label with a fixed width, so it measures its height correctly inside popups.</summary>
+	public static Label CreateWrappedLabel(string text, int width, int fontSize = 16, Color? color = null,
+		HorizontalAlignment alignment = HorizontalAlignment.Left)
+	{
+		var label = CreateLabel(text, fontSize, color, alignment);
+		label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+		label.CustomMinimumSize = new Vector2(width, 0);
+		return label;
+	}
+
 	/// <summary>Color for a 0-99 rating: gold for elite, green for good, fading to red for poor.</summary>
 	public static Color RatingColor(int rating) => rating switch
 	{

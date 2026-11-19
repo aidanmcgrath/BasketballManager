@@ -258,6 +258,12 @@ public partial class MainHubScreen : BaseScreen
 	/// </summary>
 	private void BuildPostseasonStatus(VBoxContainer content)
 	{
+		if (_season.Offseason is { } offseason)
+		{
+			BuildOffseasonCard(content, offseason);
+			return;
+		}
+
 		var playoffs = _season.Playoffs;
 		if (playoffs is null)
 		{
@@ -278,6 +284,10 @@ public partial class MainHubScreen : BaseScreen
 				champion == _team ? $"Your {_team.Name} won it all!" : PostseasonOutcome(playoffs),
 				18, champion == _team ? UiTheme.Accent : UiTheme.MutedText, HorizontalAlignment.Center));
 			content.AddChild(buttons);
+			var begin = CreateButton("Begin Offseason", OnBeginOffseasonPressed);
+			begin.CustomMinimumSize = new Vector2(260, 56);
+			begin.AddThemeFontSizeOverride("font_size", 24);
+			buttons.AddChild(begin);
 			buttons.AddChild(CreateButton("View Champion", () => ChangeScreen("ChampionshipScreen")));
 			buttons.AddChild(CreateButton("View Bracket", () => ChangeScreen("PlayoffBracketScreen")));
 			return;
@@ -307,6 +317,63 @@ public partial class MainHubScreen : BaseScreen
 		if (playoffs.EliminationOf(_team) is { } elimination)
 			return $"The {_team.Name} were eliminated in the {elimination.Round.DisplayName()} by the {elimination.By.Name}.";
 		return $"The {_team.Name} are still alive.";
+	}
+
+	/// <summary>Starts the offseason (retirements are decided now) and goes to its first step.</summary>
+	private void OnBeginOffseasonPressed()
+	{
+		GameSession.StartOffseason();
+		GameSession.AutoSave();
+		ChangeScreen("RetirementScreen");
+	}
+
+	/// <summary>Screen for each offseason step, or null if that step isn't built yet.</summary>
+	private static string? ScreenFor(OffseasonStage stage) => stage switch
+	{
+		OffseasonStage.Retirements => "RetirementScreen",
+		OffseasonStage.ContractExtensions => "ContractExtensionScreen",
+		OffseasonStage.FreeAgency => "FreeAgencyScreen",
+		OffseasonStage.Draft => "DraftScreen",
+		_ => null,
+	};
+
+	/// <summary>
+	/// Offseason card: the list of steps (done, current, upcoming) and a button for the current one.
+	/// </summary>
+	private void BuildOffseasonCard(VBoxContainer content, Offseason offseason)
+	{
+		content.AddChild(UiTheme.CreateLabel("OFFSEASON", 16, UiTheme.Accent, HorizontalAlignment.Center));
+
+		var steps = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+		steps.AddThemeConstantOverride("separation", 4);
+		content.AddChild(steps);
+		foreach (var stage in Enum.GetValues<OffseasonStage>())
+		{
+			bool done = stage < offseason.Stage;
+			bool current = stage == offseason.Stage;
+			string status = done ? "Done" : current ? "Up next" : "";
+			var row = new HBoxContainer();
+			row.AddThemeConstantOverride("separation", 16);
+			var name = UiTheme.CreateLabel(stage.DisplayName(), 18, current ? UiTheme.Text : UiTheme.MutedText);
+			name.CustomMinimumSize = new Vector2(240, 0);
+			row.AddChild(name);
+			row.AddChild(UiTheme.CreateLabel(status, 16, done ? new Color(0.45f, 0.85f, 0.45f) : UiTheme.Accent));
+			steps.AddChild(row);
+		}
+
+		var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+		buttons.AddThemeConstantOverride("separation", 16);
+		content.AddChild(buttons);
+
+		var screen = ScreenFor(offseason.Stage);
+		var next = CreateButton(screen is null ? $"{offseason.Stage.DisplayName()}: Coming Soon" : $"Continue: {offseason.Stage.DisplayName()}",
+			() => ChangeScreen(screen!));
+		next.CustomMinimumSize = new Vector2(320, 56);
+		next.Disabled = screen is null;
+		buttons.AddChild(next);
+
+		if (offseason.Stage > OffseasonStage.Retirements)
+			buttons.AddChild(CreateButton("View Retirements", () => ChangeScreen("RetirementScreen")));
 	}
 
 	/// <summary>Plays out the whole postseason and shows the champion.</summary>

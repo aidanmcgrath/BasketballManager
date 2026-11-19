@@ -1,0 +1,75 @@
+using System.Collections.Generic;
+
+/// <summary>The steps of the offseason, in order.</summary>
+public enum OffseasonStage
+{
+	Retirements,
+	ContractExtensions,
+	FreeAgency,
+	Draft,
+	Progression,
+	NewSeason,
+}
+
+public static class OffseasonStageExtensions
+{
+	public static string DisplayName(this OffseasonStage stage) => stage switch
+	{
+		OffseasonStage.Retirements => "Player Retirements",
+		OffseasonStage.ContractExtensions => "Contract Extensions",
+		OffseasonStage.FreeAgency => "Free Agency",
+		OffseasonStage.Draft => "Draft",
+		OffseasonStage.Progression => "Player Progression",
+		_ => "New Season",
+	};
+}
+
+/// <summary>A player who retired this offseason, with a snapshot of who they were when they left.</summary>
+public class Retirement
+{
+	public Player Player { get; }
+
+	/// <summary>The team they last played for.</summary>
+	public Team Team { get; }
+
+	public int Age { get; }
+	public int Overall { get; }
+	public CareerStats Career { get; }
+
+	/// <summary>The injury that pushed them into retirement, if one did (e.g. "Torn ACL"); otherwise null.</summary>
+	public string? InjuryReason { get; }
+
+	public Retirement(Player player, Team team, int age, int overall, CareerStats career, string? injuryReason)
+	{
+		Player = player;
+		Team = team;
+		Age = age;
+		Overall = overall;
+		Career = career;
+		InjuryReason = injuryReason;
+	}
+}
+
+/// <summary>The offseason after a season's playoffs: which step it's on, and what has happened so far.</summary>
+public class Offseason
+{
+	/// <summary>The step the user is on (not yet finished).</summary>
+	public OffseasonStage Stage { get; set; } = OffseasonStage.Retirements;
+
+	public List<Retirement> Retirements { get; } = new();
+
+	/// <summary>True once the Contract Extensions step has been set up (contracts ticked down, talks opened).</summary>
+	public bool ExtensionsStarted { get; set; }
+
+	/// <summary>Talks with the user's players whose contracts expired.</summary>
+	public List<ContractNegotiation> Negotiations { get; } = new();
+
+	/// <summary>True once the Free Agency step has been set up (asking contracts decided for every free agent).</summary>
+	public bool FreeAgencyStarted { get; set; }
+
+	/// <summary>One negotiation per free agent available at the start of free agency (best first).</summary>
+	public List<ContractNegotiation> FreeAgentTalks { get; } = new();
+
+	/// <summary>The draft, or null until the Draft step is reached.</summary>
+	public Draft? Draft { get; set; }
+}

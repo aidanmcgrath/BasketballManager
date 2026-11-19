@@ -13,6 +13,27 @@ public abstract partial class BaseScreen : Control
 	}
 
 	/// <summary>
+	/// A "View Roster" button for screen headers. The roster's Back button returns to <paramref name="returnTo"/>.
+	/// </summary>
+	protected Button CreateRosterButton(string returnTo)
+	{
+		var button = new Button
+		{
+			Text = "View Roster",
+			CustomMinimumSize = new Vector2(140, 38),
+			SizeFlagsVertical = SizeFlags.ShrinkCenter,
+		};
+		button.AddThemeFontSizeOverride("font_size", 17);
+		button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+		button.Pressed += () =>
+		{
+			RosterScreen.ReturnTo = returnTo;
+			ChangeScreen("RosterScreen");
+		};
+		return button;
+	}
+
+	/// <summary>
 	/// Plays the user's next game (plus the league's games around it), saves, and opens the
 	/// game summary screen. Does nothing if the game can't be played (season over, or an injured
 	/// player still has minutes).

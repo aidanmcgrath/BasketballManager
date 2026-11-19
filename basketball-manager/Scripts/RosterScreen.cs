@@ -42,6 +42,9 @@ public partial class RosterScreen : BaseScreen
 
 	// The sort is remembered for the rest of the session, so coming back keeps the same order.
 	private static int _sortColumn = OverallColumn;
+
+	/// <summary>Screen the Back button goes to (set by screens that link here); the hub if null.</summary>
+	public static string? ReturnTo { get; set; }
 	private static bool _sortDescending = true;
 
 	private Team _team = null!;
@@ -77,7 +80,13 @@ public partial class RosterScreen : BaseScreen
 		payroll.AddThemeColorOverride("font_color", textColor);
 
 		var backButton = GetNode<Button>("%BackButton");
-		backButton.Pressed += () => ChangeScreen("MainHub");
+		// Back returns to wherever the roster was opened from (the hub, or an offseason screen).
+		backButton.Pressed += () =>
+		{
+			string target = ReturnTo ?? "MainHub";
+			ReturnTo = null;
+			ChangeScreen(target);
+		};
 	}
 
 	/// <summary>Clickable column headings. The sorted column is highlighted with a ▲/▼ arrow.</summary>

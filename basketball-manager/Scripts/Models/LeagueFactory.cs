@@ -20,6 +20,9 @@ public static class LeagueFactory
 		foreach (var team in teams)
 		{
 			team.Roster.AddRange(PlayerFactory.GenerateRoster(RosterSize, random));
+			// Veterans get a made-up record of their seasons before the game starts.
+			foreach (var player in team.Roster)
+				CareerHistoryGenerator.Generate(player, random);
 			Lineup.AssignDefaultMinutes(team);
 			// Every team (including the user's, until they change it) starts with the offense that suits its roster.
 			team.OffensiveStrategy = OffensiveStrategies.BestFit(team, ScheduleGenerator.OpeningDay(FirstSeasonStartYear));

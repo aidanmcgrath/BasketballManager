@@ -108,29 +108,25 @@ public static class InjuryReportPopup
 
 		parent.AddChild(popup);
 		popup.PopupHide += popup.QueueFree;
-		popup.PopupCentered();
+		UiTheme.ShowFitted(popup);
 		return popup;
 	}
+
+	private const int NameWidth = 170;
+	private const int RowSeparation = 12;
 
 	/// <summary>Player name on the left, details on the right.</summary>
 	private static Control Row(string name, string details, Color detailColor)
 	{
 		var row = new HBoxContainer();
-		row.AddThemeConstantOverride("separation", 12);
+		row.AddThemeConstantOverride("separation", RowSeparation);
 		var nameLabel = UiTheme.CreateLabel(name, RowFontSize);
-		nameLabel.CustomMinimumSize = new Vector2(170, 0);
+		nameLabel.CustomMinimumSize = new Vector2(NameWidth, 0);
 		row.AddChild(nameLabel);
-		var detailLabel = UiTheme.CreateLabel(details, RowFontSize - 1, detailColor);
-		detailLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-		detailLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-		row.AddChild(detailLabel);
+		row.AddChild(UiTheme.CreateWrappedLabel(details, PopupWidth - NameWidth - RowSeparation, RowFontSize - 1, detailColor));
 		return row;
 	}
 
-	private static Label Wrapped(string text, int fontSize, Color color)
-	{
-		var label = UiTheme.CreateLabel(text, fontSize, color, HorizontalAlignment.Center);
-		label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-		return label;
-	}
+	private static Label Wrapped(string text, int fontSize, Color color) =>
+		UiTheme.CreateWrappedLabel(text, PopupWidth, fontSize, color, HorizontalAlignment.Center);
 }

@@ -67,7 +67,7 @@ public static class SkipForwardPopup
 
 		parent.AddChild(popup);
 		popup.PopupHide += popup.QueueFree;
-		popup.PopupCentered();
+		UiTheme.ShowFitted(popup);
 		return popup;
 	}
 }

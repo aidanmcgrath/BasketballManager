@@ -63,8 +63,13 @@ public class Season
 	/// <summary>The team's next game of any kind: regular season, then play-in or playoffs. Null if there is none (yet).</summary>
 	public Game? UpcomingGameFor(Team team) => NextGameFor(team) ?? Playoffs?.NextGameFor(team);
 
-	/// <summary>e.g. "2026-27 Regular Season" or "2026-27 Playoffs".</summary>
-	public string PhaseName => Playoffs is null ? $"{DisplayName} Regular Season" : $"{DisplayName} Playoffs";
+	/// <summary>The offseason after this season's playoffs, or null until it begins.</summary>
+	public Offseason? Offseason { get; set; }
+
+	/// <summary>e.g. "2026-27 Regular Season", "2026-27 Playoffs" or "2026-27 Offseason".</summary>
+	public string PhaseName =>
+		Offseason is not null ? $"{DisplayName} Offseason" :
+		Playoffs is null ? $"{DisplayName} Regular Season" : $"{DisplayName} Playoffs";
 
 	/// <summary>A team's record from its played games this season.</summary>
 	public TeamRecord RecordFor(Team team)

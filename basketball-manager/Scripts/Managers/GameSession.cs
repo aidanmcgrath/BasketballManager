@@ -40,6 +40,7 @@ public static class GameSession
 		Coach = loaded.Coach;
 		SaveSlot = slot;
 		EnsurePlayoffsStarted();
+		EnsureOffseasonStepStarted();
 	}
 
 	/// <summary>Saves the current game to its slot. Does nothing until the game is fully set up.</summary>
@@ -173,6 +174,97 @@ public static class GameSession
 			SimulatePlayoffsThrough(playoffs, next.Date.AddDays(-1), random);
 			season.CurrentDate = next.Date;
 		}
+	}
+
+	// ---------------------------------------------------------------------
+	// Offseason
+	// ---------------------------------------------------------------------
+
+	/// <summary>
+	/// Starts the offseason once a champion has been crowned. The first step, retirements,
+	/// is decided right away (retirees leave their rosters).
+	/// </summary>
+	public static void StartOffseason(Random? random = null)
+	{
+		if (League is not { } league || league.Season.Playoffs is not { IsComplete: true } || league.Season.Offseason is not null)
+			return;
+
+		var offseason = new Offseason();
+		offseason.Retirements.AddRange(RetirementSimulator.Run(league, random ?? Random.Shared));
+		league.Season.Offseason = offseason;
+	}
+
+	/// <summary>
+	/// Marks the current offseason step as done (wrapping up anything it leaves behind) and moves on to the next one.
+	/// </summary>
+	public static void FinishOffseasonStage(Random? random = null)
+	{
+		if (League is not { } league || SelectedTeam is null || league.Season.Offseason is not { } offseason
+			|| offseason.Stage >= OffseasonStage.NewSeason)
+			return;
+
+		random ??= Random.Shared;
+		if (offseason.Stage == OffseasonStage.ContractExtensions)
+		{
+			EnsureOffseasonStepStarted(random);
+			ContractManager.FinishExtensions(league, SelectedTeam, offseason, random);
+		}
+		else if (offseason.Stage == OffseasonStage.FreeAgency)
+		{
+			EnsureOffseasonStepStarted(random);
+			FreeAgencyManager.Finish(league, SelectedTeam, offseason, random);
+		}
+		else if (offseason.Stage == OffseasonStage.Draft)
+		{
+			EnsureOffseasonStepStarted(random);
+			DraftManager.Finish(league, offseason.Draft!, SelectedTeam, random);
+		}
+
+		offseason.Stage++;
+		EnsureOffseasonStepStarted(random);
+	}
+
+	/// <summary>
+	/// Sets up the Contract Extensions step the first time it's reached: the finished season comes off
+	/// every contract, and talks open with the user's players whose deals are up.
+	/// </summary>
+	public static void EnsureOffseasonStepStarted(Random? random = null)
+	{
+		if (League is not { } league || SelectedTeam is null || league.Season.Offseason is not { } offseason)
+			return;
+		if (offseason.Stage == OffseasonStage.ContractExtensions && !offseason.ExtensionsStarted)
+			ContractManager.BeginExtensions(league, SelectedTeam, offseason, random ?? Random.Shared);
+		if (offseason.Stage == OffseasonStage.FreeAgency && !offseason.FreeAgencyStarted)
+			FreeAgencyManager.Begin(league, offseason, random ?? Random.Shared);
+		if (offseason.Stage == OffseasonStage.Draft && offseason.Draft is null)
+		{
+			// Teams picking before the user go right away, so the user arrives on the clock.
+			offseason.Draft = DraftManager.Create(league, random ?? Random.Shared);
+			DraftManager.SimulateUntilUserPick(league, offseason.Draft, SelectedTeam, random ?? Random.Shared);
+		}
+	}
+
+	/// <summary>The user drafts a prospect, then the other teams pick until the user is on the clock again.</summary>
+	public static void DraftProspect(DraftProspect prospect, Random? random = null)
+	{
+		if (League is not { } league || SelectedTeam is null || league.Season.Offseason?.Draft is not { } draft)
+			return;
+		DraftManager.UserPick(draft, SelectedTeam, prospect);
+		DraftManager.SimulateUntilUserPick(league, draft, SelectedTeam, random ?? Random.Shared);
+	}
+
+	/// <summary>Signs one of the user's draft picks, releasing <paramref name="release"/> first if the roster is full.</summary>
+	public static void SignDraftPick(DraftPick pick, Player? release)
+	{
+		if (League is { } league && SelectedTeam is { } team)
+			DraftManager.SignPick(league, team, pick, release);
+	}
+
+	/// <summary>The user lets one of their draft picks go to free agency unsigned.</summary>
+	public static void DeclineDraftPick(DraftPick pick)
+	{
+		if (League is { } league)
+			DraftManager.DeclinePick(league, pick);
 	}
 
 	/// <summary>Plays every remaining postseason game, through the end of the Finals.</summary>

@@ -43,9 +43,17 @@ public class Player
 	public int ContractYearsRemaining { get; set; }
 
 	/// <summary>Contract length formatted for display, e.g. "1 yr" or "3 yrs".</summary>
-	public string ContractDisplay => ContractYearsRemaining == 1 ? "1 yr" : $"{ContractYearsRemaining} yrs";
+	public string ContractDisplay => ContractYearsRemaining switch
+	{
+		<= 0 => "Expiring",
+		1 => "1 yr",
+		_ => $"{ContractYearsRemaining} yrs",
+	};
 
 	public PlayerRatings Ratings { get; } = new();
+
+	/// <summary>Career totals from completed seasons (not including the current one). See <see cref="CareerStats.Through"/>.</summary>
+	public CareerStats CareerHistory { get; set; } = new();
 
 	/// <summary>
 	/// Minutes per game the coach wants this player to play (0-48), set on the Game Strategy screen.
