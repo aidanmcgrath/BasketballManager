@@ -205,6 +205,9 @@ public partial class GameResultScreen : BaseScreen
 	/// <returns>True if the user needs to change their rotation (injured player with minutes, or a recovered player with none).</returns>
 	private bool AddInjuries(VBoxContainer side, Game game, InjuryReport report)
 	{
+		bool mustFix = Lineup.InjuredWithMinutes(_team, report.NextGameDate).Count > 0;
+		bool idleRecovered = report.Recovered.Any(p => p.AssignedMinutes == 0);
+
 		if (game.Injuries.Count == 0 && report.Recovered.Count == 0)
 		{
 			side.AddChild(new HSeparator());
@@ -225,6 +228,11 @@ public partial class GameResultScreen : BaseScreen
 			}
 		}
 
+		// Each hint goes under the section it's about.
+		if (mustFix)
+			side.AddChild(Hint("Injured players can't play. Set their minutes to 0 in Game Strategy (or use Auto-assign) before the next game.",
+				UiTheme.Accent));
+
 		if (report.Recovered.Count > 0)
 		{
 			side.AddChild(new HSeparator());
@@ -235,20 +243,19 @@ public partial class GameResultScreen : BaseScreen
 				string minutes = player.AssignedMinutes > 0 ? $"{player.AssignedMinutes} min" : "0 min assigned";
 				side.AddChild(InjuryRow($"{_team.Abbreviation}  {player.ShortName}", $"{from}  ·  {minutes}", WinColor));
 			}
+			if (idleRecovered)
+				side.AddChild(Hint("Recovered players have no minutes yet. Add them back to the rotation in Game Strategy.",
+					UiTheme.MutedText));
 		}
 
-		bool mustFix = Lineup.InjuredWithMinutes(_team, report.NextGameDate).Count > 0;
-		bool idleRecovered = report.Recovered.Any(p => p.AssignedMinutes == 0);
-		if (mustFix || idleRecovered)
-		{
-			var hint = UiTheme.CreateLabel(mustFix
-					? "Injured players can't play. Set their minutes to 0 in Game Strategy (or use Auto-assign) before the next game."
-					: "Recovered players have no minutes yet. Add them back to the rotation in Game Strategy.",
-				15, mustFix ? UiTheme.Accent : UiTheme.MutedText);
-			hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-			side.AddChild(hint);
-		}
 		return mustFix || idleRecovered;
+	}
+
+	private static Label Hint(string text, Color color)
+	{
+		var hint = UiTheme.CreateLabel(text, 15, color);
+		hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+		return hint;
 	}
 
 	// ---------------------------------------------------------------------
