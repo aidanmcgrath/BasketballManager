@@ -97,13 +97,44 @@ public static class InjuryCatalog
 		new("Ruptured Achilles", 40, 52, 0.3),
 	};
 
-	/// <summary>Picks an injury type, weighted by how common each one is.</summary>
-	public static InjuryType PickRandom(Random random)
+	/// <summary>Injuries at least this long (max weeks) count as season-ending / serious when weighting by age.</summary>
+	private const int SeasonEndingMaxWeeks = 36;
+	private const int SeriousMaxWeeks = 6;
+
+	/// <summary>
+	/// How much more (or less) likely serious and season-ending injuries are at a given age, compared with
+	/// the base frequencies. Young bodies rarely suffer the worst injuries; veterans' risk climbs.
+	///
+	///   Age       Serious   Season-ending
+	///   &lt;= 26     0.6x      0.2x
+	///   27-29     0.85x     0.6x
+	///   30-32     1.0x      1.0x
+	///   33+       1.3x      1.6x
+	/// </summary>
+	private static (double Serious, double SeasonEnding) SeverityWeights(int age) => age switch
 	{
-		double roll = random.NextDouble() * All.Sum(i => i.Frequency);
+		<= 26 => (0.6, 0.2),
+		<= 29 => (0.85, 0.6),
+		<= 32 => (1.0, 1.0),
+		_ => (1.3, 1.6),
+	};
+
+	/// <summary>How common an injury type is for a player of <paramref name="age"/>.</summary>
+	private static double FrequencyAt(InjuryType type, int age)
+	{
+		var (serious, seasonEnding) = SeverityWeights(age);
+		return type.MaxWeeks >= SeasonEndingMaxWeeks ? type.Frequency * seasonEnding
+			: type.MaxWeeks >= SeriousMaxWeeks ? type.Frequency * serious
+			: type.Frequency;
+	}
+
+	/// <summary>Picks an injury type for a player of <paramref name="age"/>, weighted by how common each one is at that age.</summary>
+	public static InjuryType PickRandom(Random random, int age)
+	{
+		double roll = random.NextDouble() * All.Sum(i => FrequencyAt(i, age));
 		foreach (var type in All)
 		{
-			roll -= type.Frequency;
+			roll -= FrequencyAt(type, age);
 			if (roll < 0)
 				return type;
 		}

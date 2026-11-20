@@ -5,6 +5,8 @@ using System.Linq;
 /// <summary>
 /// Rolls for injuries after a game. The more minutes a player logs, the more likely they get hurt,
 /// with the risk climbing steeply past 40 minutes to discourage running starters into the ground.
+/// Age matters too: older players get hurt more often, suffer serious injuries more often and heal
+/// more slowly; young players rarely suffer season-ending injuries and bounce back faster.
 /// </summary>
 public static class InjurySimulator
 {
@@ -25,6 +27,22 @@ public static class InjurySimulator
 		(42, 0.0400),
 		(48, 0.0750),
 	};
+
+	/// <summary>
+	/// Multiplier on injury chance by age: young players are a bit more durable, and from 30 on the risk
+	/// climbs 7% per year (a 35-year-old is ~1.4x as likely to get hurt as a 27-year-old).
+	/// </summary>
+	public static double AgeRiskMultiplier(int age) =>
+		age <= 23 ? 0.85 :
+		age <= 29 ? 1.0 :
+		1.0 + 0.07 * (age - 29);
+
+	/// <summary>
+	/// Multiplier on recovery time by age: 2.5% faster per year under 29 and 2.5% slower per year over,
+	/// from 0.8x (21 and under) to 1.25x (39+).
+	/// </summary>
+	public static double RecoveryTimeMultiplier(int age) =>
+		Math.Clamp(1.0 + 0.025 * (age - 29), 0.8, 1.25);
 
 	/// <summary>Chance (0-1) that a player who played <paramref name="minutes"/> gets injured in that game.</summary>
 	public static double InjuryChance(int minutes)
@@ -70,11 +88,14 @@ public static class InjurySimulator
 
 		foreach (var (line, risk) in lines)
 		{
-			if (line.Minutes <= 0 || random.NextDouble() >= InjuryChance(line.Minutes) * risk)
+			int age = line.Player.Age;
+			if (line.Minutes <= 0 || random.NextDouble() >= InjuryChance(line.Minutes) * risk * AgeRiskMultiplier(age))
 				continue;
 
-			var type = InjuryCatalog.PickRandom(random);
-			int recoveryDays = (int)Math.Round(7 * (type.MinWeeks + random.NextDouble() * (type.MaxWeeks - type.MinWeeks)));
+			// Age shapes how bad it is (the worst injuries are rare for young players) and how fast they heal.
+			var type = InjuryCatalog.PickRandom(random, age);
+			double weeks = type.MinWeeks + random.NextDouble() * (type.MaxWeeks - type.MinWeeks);
+			int recoveryDays = (int)Math.Round(7 * weeks * RecoveryTimeMultiplier(age));
 			var injury = new Injury(line.Player, type, game.Date, game.Date.AddDays(Math.Max(1, recoveryDays)));
 
 			line.Player.Injury = injury;
