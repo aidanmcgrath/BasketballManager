@@ -63,9 +63,9 @@ public static class CoachPerks
 		CoachPerk.DefensiveGuru => $"+{Percent(StrategyBoost[level])} to defensive strategies",
 		CoachPerk.ScoutMaster => level switch
 		{
-			1 => "Sharper estimates, slightly narrower ranges",
-			2 => "Much sharper estimates, narrower ranges",
-			_ => "Near-exact estimates, tight ranges",
+			1 => "Slightly improved scouting",
+			2 => "Moderately improved scouting",
+			_ => "Greatly improved scouting",
 		},
 		CoachPerk.Medic => $"{Percent(InjuryReduction[level])} fewer injuries",
 		CoachPerk.Negotiator => level switch

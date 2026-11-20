@@ -35,12 +35,12 @@ public partial class MainHubScreen : BaseScreen
 		GetNode<Button>("%GameStrategyButton").Pressed += () => ChangeScreen("GameStrategyScreen");
 		GetNode<Button>("%ViewRosterButton").Pressed += () => ChangeScreen("RosterScreen");
 		GetNode<Button>("%StandingsButton").Pressed += () => ChangeScreen("StandingsScreen");
-		GetNode<Button>("%CoachButton").Pressed += () => ChangeScreen("CoachScreen");
+		GetNode<Button>("%CoachButton").Pressed += () => ChangeScreen("CoachOfficeScreen");
 	}
 
 	/// <summary>
-	/// The Coach button shows the coach's level, and lights up in the accent color while there are perk points
-	/// to spend (the first comes at level 2).
+	/// The Coach's Office button lights up in the accent color while there are perk points to spend
+	/// (the first comes at level 2).
 	/// </summary>
 	private void UpdateCoachButton()
 	{
@@ -48,8 +48,10 @@ public partial class MainHubScreen : BaseScreen
 		if (GameSession.Coach is not { } coach)
 			return;
 		int points = coach.UnspentPoints;
-		button.Text = points > 0 ? $"Coach  ·  {points} Perk{(points == 1 ? "" : "s")}!" : $"Coach  ·  Lv {coach.Level}";
-		button.TooltipText = points > 0 ? "You have perk points to spend." : "Your level, XP and perks.";
+		button.Text = points > 0 ? "Coach's Office  ·  !" : "Coach's Office";
+		button.TooltipText = points > 0
+			? $"You have {points} perk point{(points == 1 ? "" : "s")} to spend."
+			: "Your perks and coaching career.";
 		if (points > 0)
 		{
 			button.AddThemeStyleboxOverride("normal", UiTheme.CreateBox(UiTheme.Accent, cornerRadius: 4));
@@ -234,19 +236,27 @@ public partial class MainHubScreen : BaseScreen
 		}
 		Refresh();
 
-		if (!result.Injuries.IsEmpty || result.RotationAutoAssigned)
-			InjuryReportPopup.Show(this, result.Injuries, _team, result.RotationAutoAssigned,
-				() => ChangeScreen("GameStrategyScreen"));
-		else if (GameSession.RecentLevelsGained > 0 && GameSession.Coach is { } coach)
+		bool leveledUp = GameSession.RecentLevelsGained > 0;
+		void ShowLevelUp()
 		{
-			// (With an injury report up, the lit-up Coach button is the level-up reminder.)
-			int xp = GameSession.RecentXp.Sum(a => a.Amount);
-			ConfirmPopup.Show(this, "Level Up!",
-				$"You earned {xp.ToString("N0", CultureInfo.InvariantCulture)} XP over those games and reached level {coach.Level}. " +
-				$"You have {coach.UnspentPoints} perk point{(coach.UnspentPoints == 1 ? "" : "s")} to spend.",
-				confirmText: "Spend Points", cancelText: "Later",
-				onConfirm: () => ChangeScreen("CoachScreen"));
+			if (GameSession.Coach is { } coach)
+				LevelUpPopup.Show(this, coach, () => ChangeScreen("CoachScreen"));
 		}
+
+		if (!result.Injuries.IsEmpty || result.RotationAutoAssigned)
+		{
+			// The level-up popup follows the injury report (unless the user went off to Game Strategy).
+			bool leaving = false;
+			var report = InjuryReportPopup.Show(this, result.Injuries, _team, result.RotationAutoAssigned, () =>
+			{
+				leaving = true;
+				ChangeScreen("GameStrategyScreen");
+			});
+			if (leveledUp)
+				report.PopupHide += () => Callable.From(() => { if (!leaving) ShowLevelUp(); }).CallDeferred();
+		}
+		else if (leveledUp)
+			ShowLevelUp();
 	}
 
 	/// <summary>A block in the team's colors showing city and team name.</summary>

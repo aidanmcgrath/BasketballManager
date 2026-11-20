@@ -9,8 +9,8 @@ using Godot;
 /// </summary>
 public partial class CoachScreen : BaseScreen
 {
-	/// <summary>Screen the Back button returns to. Set before opening; resets to the hub afterwards.</summary>
-	public static string ReturnTo { get; set; } = "MainHub";
+	/// <summary>Screen the Back button returns to. Set before opening; resets to the Coach's Office afterwards.</summary>
+	public static string ReturnTo { get; set; } = "CoachOfficeScreen";
 
 	private static readonly Color UnlockedColor = new(0.45f, 0.85f, 0.45f);
 	private static readonly Color PipEmpty = new(1f, 1f, 1f, 0.12f);
@@ -36,7 +36,7 @@ public partial class CoachScreen : BaseScreen
 		GetNode<Button>("%BackButton").Pressed += () =>
 		{
 			string screen = ReturnTo;
-			ReturnTo = "MainHub";
+			ReturnTo = "CoachOfficeScreen";
 			ChangeScreen(screen);
 		};
 

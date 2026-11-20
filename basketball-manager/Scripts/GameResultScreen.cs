@@ -115,16 +115,14 @@ public partial class GameResultScreen : BaseScreen
 		footer.AddThemeConstantOverride("separation", 14);
 		content.AddChild(footer);
 
-		if (leveledUp)
+		if (leveledUp && GameSession.Coach is { } coach)
 		{
-			var perks = new Button { Text = "Spend Perk Point", CustomMinimumSize = new Vector2(200, 48) };
-			perks.AddThemeFontSizeOverride("font_size", 19);
-			perks.Pressed += () =>
+			// Shown once the screen is up, so it opens on top of the result.
+			Callable.From(() => LevelUpPopup.Show(this, coach, () =>
 			{
 				CoachScreen.ReturnTo = playoffs?.IsComplete == true ? "ChampionshipScreen" : "MainHub";
 				Leave("CoachScreen");
-			};
-			footer.AddChild(perks);
+			})).CallDeferred();
 		}
 
 		if (needsRotationFix)

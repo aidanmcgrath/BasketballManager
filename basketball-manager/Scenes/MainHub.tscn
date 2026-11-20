@@ -105,4 +105,4 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(220, 52)
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
-text = "Coach"
+text = "Coach's Office"
