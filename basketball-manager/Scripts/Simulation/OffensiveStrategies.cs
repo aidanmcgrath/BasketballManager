@@ -92,8 +92,8 @@ public static class OffensiveStrategies
 	private const double PointsPerStarGap = 0.5;
 
 	/// <summary>How much more the star shoots / creates under Run Through Star.</summary>
-	private const double StarUsageMultiplier = 2.0;
-	private const double StarAssistMultiplier = 1.5;
+	private const double StarUsageMultiplier = 1.35;
+	private const double StarAssistMultiplier = 1.15;
 
 	/// <summary>Ratings are scaled relative to this when they shift who takes shots.</summary>
 	private const double RatingBaseline = 75.0;

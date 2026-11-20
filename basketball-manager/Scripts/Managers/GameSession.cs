@@ -32,15 +32,21 @@ public static class GameSession
 	public static int RecentLevelsGained { get; private set; }
 
 	/// <summary>
-	/// Puts the coach on the user's team (so their perks apply in games) and passes the Negotiator perk
-	/// to the user's open contract talks. Safe to call any time.
+	/// Puts the user in charge of their team (so their perks apply in games) and passes the Negotiator perk
+	/// to the user's open contract talks. Every other team keeps its own (generated) head coach. Safe to call any time.
 	/// </summary>
 	public static void SyncCoachPerks()
 	{
 		if (League is { } league)
 		{
 			foreach (var team in league.Teams)
-				team.HeadCoach = team == _selectedTeam ? _coach : null;
+			{
+				if (team == _selectedTeam && _coach is not null)
+					team.HeadCoach = _coach;
+				// A team the user no longer coaches (or one with nobody in charge) gets a new head coach.
+				else if (team.HeadCoach is null || (team.HeadCoach == _coach && _coach is not null))
+					team.HeadCoach = Coach.Generate(Random.Shared);
+			}
 
 			int negotiator = _coach?.PerkLevel(CoachPerk.Negotiator) ?? 0;
 			if (league.Season.Offseason is { } offseason)
@@ -266,8 +272,8 @@ public static class GameSession
 	// ---------------------------------------------------------------------
 
 	/// <summary>
-	/// Starts the offseason once a champion has been crowned. The first step, retirements,
-	/// is decided right away (retirees leave their rosters).
+	/// Starts the offseason once a champion has been crowned. The season's awards and the retirements
+	/// are decided right away (award counts are added to careers, retirees leave their rosters).
 	/// </summary>
 	public static void StartOffseason(Random? random = null)
 	{
@@ -275,6 +281,13 @@ public static class GameSession
 			return;
 
 		var offseason = new Offseason();
+		// Awards first, while every player is still on his team and rosters are as they finished the season.
+		ClearRecentXp();
+		offseason.Awards.AddRange(AwardCalculator.Calculate(league, SelectedTeam));
+		foreach (var award in offseason.Awards.Where(a => a.XpEarned > 0))
+			AwardXp(award.XpEarned, award.Type.IsCoachAward() ? "Coach of the Year"
+				: award.Type.IsTeamAward() ? $"Your players on the {award.Type.DisplayName()}"
+				: $"{award.WinnerName}: {award.Type.DisplayName()}");
 		offseason.Retirements.AddRange(RetirementSimulator.Run(league, random ?? Random.Shared));
 		league.Season.Offseason = offseason;
 	}

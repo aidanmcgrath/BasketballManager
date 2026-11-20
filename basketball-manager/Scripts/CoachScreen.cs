@@ -241,6 +241,10 @@ public partial class CoachScreen : BaseScreen
 			("Winning the Conference Semifinals", Number(CoachXp.SeriesWin(PlayoffRound.ConferenceSemifinals))),
 			("Winning the Conference Finals", Number(CoachXp.SeriesWin(PlayoffRound.ConferenceFinals))),
 			("Winning the NBA Championship", Number(CoachXp.SeriesWin(PlayoffRound.Finals))),
+			("Winning Coach of the Year", Number(AwardCalculator.CoachOfTheYearXp)),
+			("Your player winning a season award", Number(AwardCalculator.PlayerAwardXp)),
+			("Each of your players on All-NBA 1st / 2nd Team",
+				$"{Number(AwardCalculator.AllNbaFirstTeamXp)} / {Number(AwardCalculator.AllNbaSecondTeamXp)}"),
 		};
 		var grid = new GridContainer { Columns = 2 };
 		grid.AddThemeConstantOverride("h_separation", 40);

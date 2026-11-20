@@ -33,6 +33,10 @@ public static class PlayerStatsPopup
 
 		bodyBox.AddChild(BuildBio(player));
 
+		// Career trophy case, e.g. "Awards: 2x MVP  ·  1x DPOY".
+		if (player.CareerHistory.AwardsText is { Length: > 0 } awards)
+			bodyBox.AddChild(UiTheme.CreateLabel($"Awards:  {awards}", 16, UiTheme.Accent));
+
 		var today = UiTheme.GameDate;
 		if (player.IsInjuredOn(today))
 		{

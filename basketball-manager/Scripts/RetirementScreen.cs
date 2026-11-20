@@ -3,7 +3,7 @@ using System.Linq;
 using Godot;
 
 /// <summary>
-/// First step of the offseason: every player retiring across the league, with their age, overall and
+/// Offseason step after the awards: every player retiring across the league, with their age, overall and
 /// career stats. The user's own retirees get their own section at the top; everyone else is sorted by overall.
 /// </summary>
 public partial class RetirementScreen : BaseScreen
@@ -135,6 +135,8 @@ public partial class RetirementScreen : BaseScreen
 		nameCell.AddChild(UiTheme.CreateLabel(player.FullName, FontSize));
 		if (retirement.InjuryReason is { } injury)
 			nameCell.AddChild(UiTheme.CreateLabel($"after {injury}", 13, UiTheme.Injury));
+		if (career.AwardsText is { Length: > 0 } awards)
+			nameCell.AddChild(UiTheme.CreateLabel(awards, 13, UiTheme.Accent));
 
 		var teamCell = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
 		teamCell.AddThemeConstantOverride("separation", 6);

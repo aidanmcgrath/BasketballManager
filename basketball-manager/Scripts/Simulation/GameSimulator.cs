@@ -66,11 +66,19 @@ public static class GameSimulator
 	private const double BlocksMean = 5, BlocksStdDev = 2;
 
 	// How strongly overall affects a player's share of shots: share x e^((OVR - 75) / this).
-	// At 16, a 95 gets ~3.5x the shots per minute of a 75 (~30+ PPG for a 32-minute star).
-	private const double OverallUsageScale = 16.0;
+	// At 20, a 95 gets ~2.7x the shots per minute of a 75.
+	private const double OverallUsageScale = 24.0;
 
-	// Assists lean on overall half as much as shots do, so star point guards land around 9-11 APG.
-	private const double OverallAssistScale = 32.0;
+	// Assists lean on overall half as much as shots do.
+	private const double OverallAssistScale = 40.0;
+
+	// Most of a team's shots / free throws / assists / turnovers one player can take in a game. Real
+	// high-usage stars take about 30% of their team's shots, which keeps scoring leaders in the low-to-mid 30s
+	// and assist leaders around 10-12, however lopsided the roster.
+	private const double MaxShotShare = 0.27;
+	private const double MaxFreeThrowShare = 0.30;
+	private const double MaxAssistShare = 0.42;
+	private const double MaxTurnoverShare = 0.30;
 
 	/// <summary>Per-game random swing in each player's involvement (hot/cold nights).</summary>
 	private const double PlayerGameNoiseStdDev = 0.3;
@@ -289,19 +297,19 @@ public static class GameSimulator
 			Usage(l) * TwoPointTendency[l.Player.Position] * style.TwoPointUsage(l.Player);
 
 		Distribute(threesMade, lines, ThreeShare,
-			l => { l.ThreePointersMade++; l.ThreePointersAttempted++; }, random);
+			l => { l.ThreePointersMade++; l.ThreePointersAttempted++; }, random, MaxShotShare);
 		Distribute(threesAttempted - threesMade, lines, ThreeShare,
-			l => l.ThreePointersAttempted++, random);
+			l => l.ThreePointersAttempted++, random, MaxShotShare);
 
 		Distribute(twosMade, lines, TwoShare,
-			l => { l.TwoPointersMade++; l.TwoPointersAttempted++; }, random);
+			l => { l.TwoPointersMade++; l.TwoPointersAttempted++; }, random, MaxShotShare);
 		Distribute(twosAttempted - twosMade, lines, TwoShare,
-			l => l.TwoPointersAttempted++, random);
+			l => l.TwoPointersAttempted++, random, MaxShotShare);
 
 		Distribute(freeThrowsMade, lines, Usage,
-			l => { l.FreeThrowsMade++; l.FreeThrowsAttempted++; }, random);
+			l => { l.FreeThrowsMade++; l.FreeThrowsAttempted++; }, random, MaxFreeThrowShare);
 		Distribute(freeThrowsAttempted - freeThrowsMade, lines, Usage,
-			l => l.FreeThrowsAttempted++, random);
+			l => l.FreeThrowsAttempted++, random, MaxFreeThrowShare);
 
 		int fieldGoalsMade = twosMade + threesMade;
 		int assists = Math.Min(fieldGoalsMade,
@@ -310,11 +318,11 @@ public static class GameSimulator
 		double Playmaking(PlayerGameStats l) =>
 			l.Minutes * Math.Exp((l.Player.Overall - 75) / OverallAssistScale) * noise[l]
 			* AssistTendency[l.Player.Position] * style.AssistUsage(l.Player);
-		Distribute(assists, lines, Playmaking, l => l.Assists++, random);
+		Distribute(assists, lines, Playmaking, l => l.Assists++, random, MaxAssistShare);
 
 		int turnovers = Math.Clamp(
 			(int)Math.Round(random.NextGaussian(TurnoversMean + style.TurnoversChange, TurnoversStdDev)), 4, 28);
-		Distribute(turnovers, lines, Usage, l => l.Turnovers++, random);
+		Distribute(turnovers, lines, Usage, l => l.Turnovers++, random, MaxTurnoverShare);
 	}
 
 	/// <summary>Rebounds, steals and blocks for <paramref name="team"/>, based on what <paramref name="opponent"/> did.</summary>
@@ -363,18 +371,24 @@ public static class GameSimulator
 		return Math.Max(made, (int)Math.Round(made / pct));
 	}
 
-	/// <summary>Hands out <paramref name="count"/> units one at a time, each to a player picked in proportion to their weight.</summary>
+	/// <summary>
+	/// Hands out <paramref name="count"/> units one at a time, each to a player picked in proportion to their weight.
+	/// No player's weight can be more than <paramref name="maxShare"/> of the team's total (the excess is spread
+	/// over everyone else in proportion).
+	/// </summary>
 	private static void Distribute(
 		int count,
 		IReadOnlyList<PlayerGameStats> lines,
 		Func<PlayerGameStats, double> weight,
 		Action<PlayerGameStats> award,
-		Random random)
+		Random random,
+		double maxShare = 1.0)
 	{
 		if (count <= 0 || lines.Count == 0)
 			return;
 
 		var weights = lines.Select(weight).ToArray();
+		CapShares(weights, maxShare);
 		double total = weights.Sum();
 		if (total <= 0)
 			return;
@@ -389,6 +403,51 @@ public static class GameSimulator
 				index++;
 			}
 			award(lines[index]);
+		}
+	}
+
+	/// <summary>
+	/// Lowers any weight above <paramref name="maxShare"/> of the total so it's exactly that share, leaving the
+	/// others as they are (so they take up the difference in proportion). Capped weights are fixed one by one,
+	/// largest first, since capping one changes the total the next is measured against.
+	/// </summary>
+	private static void CapShares(double[] weights, double maxShare)
+	{
+		if (maxShare >= 1.0 || weights.Length * maxShare <= 1.0)
+			return; // no cap, or too few players for the cap to be possible
+
+		var capped = new bool[weights.Length];
+		while (true)
+		{
+			double freeTotal = 0;
+			int cappedCount = 0;
+			for (int i = 0; i < weights.Length; i++)
+			{
+				if (capped[i])
+					cappedCount++;
+				else
+					freeTotal += weights[i];
+			}
+			// With k players capped at share s, the rest hold (1 - k*s) of the total: total = free / (1 - k*s).
+			double total = freeTotal / (1 - cappedCount * maxShare);
+			double limit = maxShare * total;
+
+			int largest = -1;
+			for (int i = 0; i < weights.Length; i++)
+			{
+				if (!capped[i] && weights[i] > limit && (largest < 0 || weights[i] > weights[largest]))
+					largest = i;
+			}
+			if (largest < 0)
+			{
+				for (int i = 0; i < weights.Length; i++)
+				{
+					if (capped[i])
+						weights[i] = limit;
+				}
+				return;
+			}
+			capped[largest] = true;
 		}
 	}
 }

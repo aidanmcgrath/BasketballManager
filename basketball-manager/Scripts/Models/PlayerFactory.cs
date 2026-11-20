@@ -167,6 +167,10 @@ public static class PlayerFactory
 		return player;
 	}
 
+	/// <summary>A random first and last name (also used for the AI teams' head coaches).</summary>
+	public static (string First, string Last) RandomName(Random random) =>
+		(Pick(FirstNames, random), Pick(LastNames, random));
+
 	/// <summary>
 	/// Generates a draft prospect: a player with no NBA experience, no contract yet, and the given overall and age.
 	/// </summary>

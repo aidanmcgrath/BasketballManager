@@ -421,17 +421,18 @@ public partial class MainHubScreen : BaseScreen
 		return $"The {_team.Name} are still alive.";
 	}
 
-	/// <summary>Starts the offseason (retirements are decided now) and goes to its first step.</summary>
+	/// <summary>Starts the offseason (awards and retirements are decided now) and goes to its first step, the awards.</summary>
 	private void OnBeginOffseasonPressed()
 	{
 		GameSession.StartOffseason();
 		GameSession.AutoSave();
-		ChangeScreen("RetirementScreen");
+		ChangeScreen("AwardsScreen");
 	}
 
 	/// <summary>Screen for each offseason step, or null if that step isn't built yet.</summary>
 	private static string? ScreenFor(OffseasonStage stage) => stage switch
 	{
+		OffseasonStage.Awards => "AwardsScreen",
 		OffseasonStage.Retirements => "RetirementScreen",
 		OffseasonStage.ContractExtensions => "ContractExtensionScreen",
 		OffseasonStage.FreeAgency => "FreeAgencyScreen",
@@ -476,6 +477,8 @@ public partial class MainHubScreen : BaseScreen
 		next.Disabled = screen is null;
 		buttons.AddChild(next);
 
+		if (offseason.Stage > OffseasonStage.Awards && offseason.Awards.Count > 0)
+			buttons.AddChild(CreateButton("View Awards", () => ChangeScreen("AwardsScreen")));
 		if (offseason.Stage > OffseasonStage.Retirements)
 			buttons.AddChild(CreateButton("View Retirements", () => ChangeScreen("RetirementScreen")));
 	}

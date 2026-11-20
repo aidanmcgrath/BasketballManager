@@ -28,6 +28,25 @@ public class Coach
 	/// <summary>How people address the user directly, e.g. "Coach Smith".</summary>
 	public string AddressedAs => $"Coach {LastName}";
 
+	/// <summary>A head coach for a team the user doesn't control (a random name, no perks).</summary>
+	public static Coach Generate(Random random)
+	{
+		var (first, last) = PlayerFactory.RandomName(random);
+		return new Coach(first, last) { TutorialStep = TutorialStep.Done };
+	}
+
+	// ---------------------------------------------------------------------
+	// Awards
+	// ---------------------------------------------------------------------
+
+	/// <summary>How many times this coach has won each award (only awards won are listed).</summary>
+	public Dictionary<AwardType, int> Awards { get; private set; } = new();
+
+	public int AwardCount(AwardType type) => Awards.GetValueOrDefault(type);
+
+	/// <summary>Records one more win of <paramref name="type"/>. Returns the coach's total for that award.</summary>
+	public int AddAward(AwardType type) => Awards[type] = AwardCount(type) + 1;
+
 	// ---------------------------------------------------------------------
 	// Experience and perks
 	// ---------------------------------------------------------------------
@@ -71,9 +90,10 @@ public class Coach
 		return Level - before;
 	}
 
-	/// <summary>Restores XP and perks from a save.</summary>
-	public void Restore(int experience, IReadOnlyDictionary<CoachPerk, int>? perks)
+	/// <summary>Restores XP, perks and awards from a save.</summary>
+	public void Restore(int experience, IReadOnlyDictionary<CoachPerk, int>? perks, IReadOnlyDictionary<AwardType, int>? awards = null)
 	{
+		Awards = awards is null ? new() : new Dictionary<AwardType, int>(awards);
 		Experience = Math.Max(0, experience);
 		_perkLevels.Clear();
 		foreach (var (perk, level) in perks ?? new Dictionary<CoachPerk, int>())

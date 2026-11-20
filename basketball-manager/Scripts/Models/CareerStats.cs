@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
-/// <summary>A player's career totals (regular season): seasons, games, minutes, points, rebounds and assists.</summary>
+/// <summary>A player's career totals (regular season): seasons, games, minutes, points, rebounds and assists, plus awards won.</summary>
 public class CareerStats
 {
 	public int Seasons { get; set; }
@@ -10,6 +12,23 @@ public class CareerStats
 	public int Rebounds { get; set; }
 	public int Assists { get; set; }
 
+	/// <summary>How many times he's won each award (only awards he's won are listed).</summary>
+	public Dictionary<AwardType, int> Awards { get; set; } = new();
+
+	public int AwardCount(AwardType type) => Awards.GetValueOrDefault(type);
+
+	/// <summary>Records one more win of <paramref name="type"/>. Returns his total for that award.</summary>
+	public int AddAward(AwardType type) => Awards[type] = AwardCount(type) + 1;
+
+	/// <summary>e.g. "2x MVP  ·  1x DPOY", or "" if he's never won anything.</summary>
+	public string AwardsText => AwardsSummary(Awards);
+
+	/// <summary>e.g. "2x MVP  ·  1x DPOY" (in award order), or "".</summary>
+	public static string AwardsSummary(IReadOnlyDictionary<AwardType, int> awards) =>
+		string.Join("  ·  ", Enum.GetValues<AwardType>()
+			.Where(t => awards.GetValueOrDefault(t) > 0)
+			.Select(t => $"{awards[t]}x {t.ShortName()}"));
+
 	public double PointsPerGame => PerGame(Points);
 	public double ReboundsPerGame => PerGame(Rebounds);
 	public double AssistsPerGame => PerGame(Assists);
@@ -17,7 +36,12 @@ public class CareerStats
 
 	private double PerGame(int total) => GamesPlayed == 0 ? 0 : (double)total / GamesPlayed;
 
-	public CareerStats Copy() => (CareerStats)MemberwiseClone();
+	public CareerStats Copy()
+	{
+		var copy = (CareerStats)MemberwiseClone();
+		copy.Awards = new Dictionary<AwardType, int>(Awards);
+		return copy;
+	}
 
 	/// <summary>Adds one season (counts as a season even if they didn't play).</summary>
 	public void AddSeason(PlayerSeasonStats? season)
@@ -61,15 +85,15 @@ public static class CareerHistoryGenerator
 	private const double GamesStdDev = 10;
 
 	// Production fits measured from simulated seasons (per 36 minutes, by overall rating and position).
-	private static double MinutesPerGame(double overall) => Math.Clamp(-60.6 + 1.081 * overall, 6, 36);
+	private static double MinutesPerGame(double overall) => Math.Clamp(-63.32 + 1.114 * overall, 6, 36);
 
 	private static (double Points, double Rebounds, double Assists) Per36(Position position, double overall) => position switch
 	{
-		Position.PointGuard => (-71.95 + 1.126 * overall, 3.5, -12.93 + 0.263 * overall),
-		Position.ShootingGuard => (-84.70 + 1.307 * overall, 4.3, -6.94 + 0.142 * overall),
-		Position.SmallForward => (-82.00 + 1.259 * overall, 6.1, -6.00 + 0.120 * overall),
-		Position.PowerForward => (-59.69 + 0.946 * overall, 9.3, -3.84 + 0.077 * overall),
-		_ => (-77.60 + 1.169 * overall, 12.1, -5.00 + 0.087 * overall),
+		Position.PointGuard => (-41.16 + 0.727 * overall, 3.5, -6.22 + 0.170 * overall),
+		Position.ShootingGuard => (-35.44 + 0.657 * overall, 4.2, -4.25 + 0.109 * overall),
+		Position.SmallForward => (-45.23 + 0.780 * overall, 6.0, -4.21 + 0.099 * overall),
+		Position.PowerForward => (-44.49 + 0.780 * overall, 9.1, -3.37 + 0.073 * overall),
+		_ => (-31.97 + 0.605 * overall, 12.0, -2.71 + 0.060 * overall),
 	};
 
 	/// <summary>How far below (negative) a player's peak rating is expected to be at <paramref name="age"/>.</summary>
@@ -80,6 +104,7 @@ public static class CareerHistoryGenerator
 	/// <summary>Fills in <see cref="Player.CareerHistory"/> for each of the player's completed seasons.</summary>
 	public static void Generate(Player player, Random random)
 	{
+		// Made-up seasons come with no awards: everyone's trophy case starts empty.
 		var career = new CareerStats();
 		double peak = player.Overall - AgeAdjustment(player.Age);
 

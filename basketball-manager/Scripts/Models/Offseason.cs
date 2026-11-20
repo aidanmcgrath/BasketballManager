@@ -3,6 +3,8 @@ using System.Collections.Generic;
 /// <summary>The steps of the offseason, in order.</summary>
 public enum OffseasonStage
 {
+	/// <summary>The season's awards, presented one at a time.</summary>
+	Awards,
 	Retirements,
 	ContractExtensions,
 	FreeAgency,
@@ -15,6 +17,7 @@ public static class OffseasonStageExtensions
 {
 	public static string DisplayName(this OffseasonStage stage) => stage switch
 	{
+		OffseasonStage.Awards => "Season Awards",
 		OffseasonStage.Retirements => "Player Retirements",
 		OffseasonStage.ContractExtensions => "Contract Extensions",
 		OffseasonStage.FreeAgency => "Free Agency",
@@ -54,7 +57,10 @@ public class Retirement
 public class Offseason
 {
 	/// <summary>The step the user is on (not yet finished).</summary>
-	public OffseasonStage Stage { get; set; } = OffseasonStage.Retirements;
+	public OffseasonStage Stage { get; set; } = OffseasonStage.Awards;
+
+	/// <summary>The season's award winners, in presentation order (empty for saves from before awards existed).</summary>
+	public List<AwardResult> Awards { get; } = new();
 
 	public List<Retirement> Retirements { get; } = new();
 

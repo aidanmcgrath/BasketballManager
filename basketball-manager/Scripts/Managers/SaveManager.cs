@@ -124,6 +124,7 @@ public static class SaveManager
 				TutorialStep = coach.TutorialStep,
 				Experience = coach.Experience,
 				Perks = coach.PerkLevels.Where(kv => kv.Value > 0).ToDictionary(kv => kv.Key, kv => kv.Value),
+				Awards = coach.Awards.Count == 0 ? null : new Dictionary<AwardType, int>(coach.Awards),
 			},
 			UserTeam = userTeam.Abbreviation,
 			SeasonStartYear = season.StartYear,
@@ -134,6 +135,13 @@ public static class SaveManager
 				OffensiveStrategy = team.OffensiveStrategy,
 				DefensiveStrategy = team.DefensiveStrategy,
 				Players = team.Roster.Select(p => ToData(p, playerIds[p])).ToList(),
+				// The user's own team is coached by the user (saved above).
+				Coach = team == userTeam || team.HeadCoach is not { } aiCoach ? null : new CoachData
+				{
+					FirstName = aiCoach.FirstName,
+					LastName = aiCoach.LastName,
+					Awards = aiCoach.Awards.Count == 0 ? null : new Dictionary<AwardType, int>(aiCoach.Awards),
+				},
 			}).ToList(),
 			Games = season.Games.Select(game => ToData(game, playerIds)).ToList(),
 			// Only played postseason games are stored; the bracket is rebuilt from the standings and these results.
@@ -142,6 +150,7 @@ public static class SaveManager
 			Offseason = season.Offseason is not { } offseason ? null : new OffseasonData
 			{
 				Stage = offseason.Stage,
+				Awards = offseason.Awards.Count == 0 ? null : offseason.Awards,
 				ExtensionsStarted = offseason.ExtensionsStarted,
 				Negotiations = offseason.Negotiations.Select(n => ToData(n, playerIds)).ToList(),
 				FreeAgencyStarted = offseason.FreeAgencyStarted,
@@ -282,6 +291,15 @@ public static class SaveManager
 			var team = teams[teamData.Abbreviation];
 			team.OffensiveStrategy = teamData.OffensiveStrategy;
 			team.DefensiveStrategy = teamData.DefensiveStrategy;
+			// AI head coaches (saves from before coaches existed get new ones; the user's team gets the user).
+			if (teamData.Coach is { } coachData)
+			{
+				var aiCoach = new Coach(coachData.FirstName, coachData.LastName) { TutorialStep = TutorialStep.Done };
+				aiCoach.Restore(0, null, coachData.Awards);
+				team.HeadCoach = aiCoach;
+			}
+			else if (teamData.Abbreviation != file.UserTeam)
+				team.HeadCoach = Coach.Generate(Random.Shared);
 			foreach (var playerData in teamData.Players)
 			{
 				var player = FromData(playerData);
@@ -324,6 +342,7 @@ public static class SaveManager
 				ExtensionsStarted = offseasonData.ExtensionsStarted,
 				FreeAgencyStarted = offseasonData.FreeAgencyStarted,
 			};
+			offseason.Awards.AddRange(offseasonData.Awards ?? new List<AwardResult>());
 			ContractNegotiation Restore(NegotiationData n) => ContractNegotiation.Restore(players[n.PlayerId], n.AskingYears,
 				n.OriginalAskingSalary, n.AskingSalary, n.MinimumSalary, n.OffersMade, n.Status, n.SignedYears, n.SignedSalary,
 				n.LastReaction, n.LastResponse, n.IsFreeAgent, n.SignedWith is null ? null : teams[n.SignedWith]);
@@ -379,7 +398,7 @@ public static class SaveManager
 			// Saves from before the tour existed have already played past it.
 			TutorialStep = file.Coach.TutorialStep ?? TutorialStep.Done,
 		};
-		coach.Restore(file.Coach.Experience, file.Coach.Perks);
+		coach.Restore(file.Coach.Experience, file.Coach.Perks, file.Coach.Awards);
 		return new LoadedGame(league, teams[file.UserTeam], coach);
 	}
 
@@ -487,6 +506,10 @@ public static class SaveManager
 	private class OffseasonData
 	{
 		public OffseasonStage Stage { get; set; }
+
+		/// <summary>The season's award winners, or null (none decided, or a save from before awards).</summary>
+		public List<AwardResult>? Awards { get; set; }
+
 		public bool ExtensionsStarted { get; set; }
 		public List<NegotiationData> Negotiations { get; set; } = new();
 		public bool FreeAgencyStarted { get; set; }
@@ -574,6 +597,9 @@ public static class SaveManager
 
 		/// <summary>Perk levels above 0, or null in older saves.</summary>
 		public Dictionary<CoachPerk, int>? Perks { get; set; }
+
+		/// <summary>Awards won over the coach's career, or null if none.</summary>
+		public Dictionary<AwardType, int>? Awards { get; set; }
 	}
 
 	private class TeamData
@@ -582,6 +608,9 @@ public static class SaveManager
 		public OffensiveStrategy OffensiveStrategy { get; set; }
 		public DefensiveStrategy DefensiveStrategy { get; set; }
 		public List<PlayerData> Players { get; set; } = new();
+
+		/// <summary>The team's head coach (AI teams only), or null for the user's team and older saves.</summary>
+		public CoachData? Coach { get; set; }
 	}
 
 	private class PlayerData

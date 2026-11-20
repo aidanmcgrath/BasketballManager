@@ -20,6 +20,9 @@ public static class LeagueFactory
 		var teams = CreateNbaTeams();
 		foreach (var team in teams)
 		{
+			// Every team gets a head coach; the user takes over theirs once they pick a team.
+			team.HeadCoach = Coach.Generate(random);
+
 			// Real players (where they've been added) come first; generated players fill out the roster.
 			var realPlayers = RealPlayers.CreateFor(team);
 			team.Roster.AddRange(realPlayers);

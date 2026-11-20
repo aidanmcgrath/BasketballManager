@@ -31,6 +31,13 @@ public partial class CoachOfficeScreen : BaseScreen
 		content.AddChild(UiTheme.CreateLabel(
 			$"{_coach.FullName}  ·  Head Coach, {team.FullName}  ·  Level {_coach.Level}",
 			18, UiTheme.MutedText, HorizontalAlignment.Center));
+		int coachOfTheYear = _coach.AwardCount(AwardType.CoachOfTheYear);
+		if (coachOfTheYear > 0)
+		{
+			content.AddChild(UiTheme.CreateLabel(
+				coachOfTheYear == 1 ? "Coach of the Year" : $"{coachOfTheYear}x Coach of the Year",
+				18, UiTheme.Accent, HorizontalAlignment.Center));
+		}
 
 		var tiles = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, Alignment = FlowContainer.AlignmentMode.Center };
 		tiles.AddThemeConstantOverride("h_separation", 16);
