@@ -17,6 +17,12 @@ public class Team
 	/// <summary>How the team plays on defense (chosen on the Game Strategy screen).</summary>
 	public DefensiveStrategy DefensiveStrategy { get; set; } = DefensiveStrategy.ManToMan;
 
+	/// <summary>
+	/// The user, if this is the user's team (null for AI teams). The coach's perks (strategy boosts,
+	/// fewer injuries) apply to games this team plays.
+	/// </summary>
+	public Coach? HeadCoach { get; set; }
+
 	public Conference Conference => LeagueStructure.ConferenceOf(Division);
 
 	/// <summary>e.g. "Houston Rockets".</summary>

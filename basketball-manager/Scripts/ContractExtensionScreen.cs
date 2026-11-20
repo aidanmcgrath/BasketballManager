@@ -270,7 +270,7 @@ public partial class ContractExtensionScreen : BaseScreen
 		form.AddChild(NegotiationUi.LabeledField("Salary per year", salary, 180));
 
 		var offersLeft = UiTheme.CreateLabel(
-			$"{negotiation.OffersLeft} of {ContractNegotiation.MaxOffers} offers left",
+			$"{negotiation.OffersLeft} of {negotiation.OffersAllowed} offers left",
 			16, negotiation.OffersLeft == 1 ? UiTheme.Injury : UiTheme.Accent);
 		offersLeft.SizeFlagsVertical = SizeFlags.ShrinkEnd;
 		form.AddChild(offersLeft);

@@ -108,11 +108,24 @@ public partial class GameResultScreen : BaseScreen
 		}
 
 		bool needsRotationFix = AddInjuries(side, game, injuries);
+		bool leveledUp = AddCoachXp(side);
 
 		// --- Footer ---
 		var footer = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
 		footer.AddThemeConstantOverride("separation", 14);
 		content.AddChild(footer);
+
+		if (leveledUp)
+		{
+			var perks = new Button { Text = "Spend Perk Point", CustomMinimumSize = new Vector2(200, 48) };
+			perks.AddThemeFontSizeOverride("font_size", 19);
+			perks.Pressed += () =>
+			{
+				CoachScreen.ReturnTo = playoffs?.IsComplete == true ? "ChampionshipScreen" : "MainHub";
+				Leave("CoachScreen");
+			};
+			footer.AddChild(perks);
+		}
 
 		if (needsRotationFix)
 		{
@@ -230,6 +243,42 @@ public partial class GameResultScreen : BaseScreen
 			side.AddChild(hint);
 		}
 		return mustFix || idleRecovered;
+	}
+
+	// ---------------------------------------------------------------------
+	// Coach XP
+	// ---------------------------------------------------------------------
+
+	/// <summary>
+	/// The XP the coach earned from this game (and any milestone it clinched), the progress bar toward
+	/// the next level, and a level-up note.
+	/// </summary>
+	/// <returns>True if the coach leveled up.</returns>
+	private static bool AddCoachXp(VBoxContainer side)
+	{
+		if (GameSession.Coach is not { } coach || GameSession.RecentXp.Count == 0)
+			return false;
+
+		side.AddChild(new HSeparator());
+		int total = GameSession.RecentXp.Sum(a => a.Amount);
+		side.AddChild(UiTheme.CreateLabel($"Coach XP  +{total.ToString("N0", CultureInfo.InvariantCulture)}", 18, UiTheme.Accent, HorizontalAlignment.Center));
+		foreach (var award in GameSession.RecentXp)
+			side.AddChild(InjuryRow($"+{award.Amount.ToString("N0", CultureInfo.InvariantCulture)} XP", award.Reason, UiTheme.Text));
+
+		var (progress, needed) = coach.LevelProgress;
+		side.AddChild(UiTheme.CreateLabel(
+			$"Level {coach.Level}  ·  {progress.ToString("N0", CultureInfo.InvariantCulture)} / {needed.ToString("N0", CultureInfo.InvariantCulture)} XP to level {coach.Level + 1}",
+			14, UiTheme.MutedText, HorizontalAlignment.Center));
+		side.AddChild(CoachScreen.CreateXpBar(progress, needed));
+
+		int levels = GameSession.RecentLevelsGained;
+		if (levels > 0)
+		{
+			side.AddChild(UiTheme.CreateLabel(
+				levels == 1 ? $"Level up! You reached level {coach.Level}." : $"Up {levels} levels! You reached level {coach.Level}.",
+				17, WinColor, HorizontalAlignment.Center));
+		}
+		return levels > 0;
 	}
 
 	private static Control InjuryRow(string name, string details, Color detailColor)

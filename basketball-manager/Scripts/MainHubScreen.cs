@@ -35,6 +35,35 @@ public partial class MainHubScreen : BaseScreen
 		GetNode<Button>("%GameStrategyButton").Pressed += () => ChangeScreen("GameStrategyScreen");
 		GetNode<Button>("%ViewRosterButton").Pressed += () => ChangeScreen("RosterScreen");
 		GetNode<Button>("%StandingsButton").Pressed += () => ChangeScreen("StandingsScreen");
+		GetNode<Button>("%CoachButton").Pressed += () => ChangeScreen("CoachScreen");
+	}
+
+	/// <summary>
+	/// The Coach button shows the coach's level, and lights up in the accent color while there are perk points
+	/// to spend (the first comes at level 2).
+	/// </summary>
+	private void UpdateCoachButton()
+	{
+		var button = GetNode<Button>("%CoachButton");
+		if (GameSession.Coach is not { } coach)
+			return;
+		int points = coach.UnspentPoints;
+		button.Text = points > 0 ? $"Coach  ·  {points} Perk{(points == 1 ? "" : "s")}!" : $"Coach  ·  Lv {coach.Level}";
+		button.TooltipText = points > 0 ? "You have perk points to spend." : "Your level, XP and perks.";
+		if (points > 0)
+		{
+			button.AddThemeStyleboxOverride("normal", UiTheme.CreateBox(UiTheme.Accent, cornerRadius: 4));
+			button.AddThemeStyleboxOverride("hover", UiTheme.CreateBox(UiTheme.Accent.Lightened(0.1f), cornerRadius: 4));
+			button.AddThemeColorOverride("font_color", Colors.Black);
+			button.AddThemeColorOverride("font_hover_color", Colors.Black);
+		}
+		else
+		{
+			button.RemoveThemeStyleboxOverride("normal");
+			button.RemoveThemeStyleboxOverride("hover");
+			button.RemoveThemeColorOverride("font_color");
+			button.RemoveThemeColorOverride("font_hover_color");
+		}
 	}
 
 	/// <summary>Updates the date and next-game card to match the current state of the season.</summary>
@@ -46,6 +75,7 @@ public partial class MainHubScreen : BaseScreen
 			_season.CurrentDate.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture);
 		UpdateRecord();
 		BuildNextGameCard();
+		UpdateCoachButton();
 	}
 
 	/// <summary>e.g. "13-6  ·  4th in the Western Conference  ·  2 GB".</summary>
@@ -207,6 +237,16 @@ public partial class MainHubScreen : BaseScreen
 		if (!result.Injuries.IsEmpty || result.RotationAutoAssigned)
 			InjuryReportPopup.Show(this, result.Injuries, _team, result.RotationAutoAssigned,
 				() => ChangeScreen("GameStrategyScreen"));
+		else if (GameSession.RecentLevelsGained > 0 && GameSession.Coach is { } coach)
+		{
+			// (With an injury report up, the lit-up Coach button is the level-up reminder.)
+			int xp = GameSession.RecentXp.Sum(a => a.Amount);
+			ConfirmPopup.Show(this, "Level Up!",
+				$"You earned {xp.ToString("N0", CultureInfo.InvariantCulture)} XP over those games and reached level {coach.Level}. " +
+				$"You have {coach.UnspentPoints} perk point{(coach.UnspentPoints == 1 ? "" : "s")} to spend.",
+				confirmText: "Spend Points", cancelText: "Later",
+				onConfirm: () => ChangeScreen("CoachScreen"));
+		}
 	}
 
 	/// <summary>A block in the team's colors showing city and team name.</summary>

@@ -83,7 +83,7 @@ public static class PlayerStatsPopup
 		popup.AddChild(content);
 
 		content.AddChild(BuildHeader(player, null,
-			overallText: $"{prospect.RangeLow}–{prospect.RangeHigh}",
+			overallText: prospect.ScoutedRangeText(GameSession.ScoutLevel),
 			subtitle: $"{player.Position.DisplayName()}  ·  Draft prospect  ·  Projected #{prospect.ProjectedPick}"));
 
 		var body = new MarginContainer();
@@ -138,7 +138,9 @@ public static class PlayerStatsPopup
 	{
 		var player = prospect.Player;
 		var random = new Random(StableHash($"{draftYear}|{player.FullName}|{player.HeightInches}|{player.WeightPounds}|{player.Position}"));
-		double uncertainty = (prospect.RangeHigh - prospect.RangeLow) / 2.0;
+		// Scout Master narrows the overall range, and with it how far off each rating can be.
+		var (rangeLow, rangeHigh) = prospect.ScoutedRange(GameSession.ScoutLevel);
+		double uncertainty = (rangeHigh - rangeLow) / 2.0;
 		int halfWidth = (int)Math.Round(uncertainty + 2);
 
 		var ranges = new System.Collections.Generic.Dictionary<RatingType, (int, int)>();

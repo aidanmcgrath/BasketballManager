@@ -369,7 +369,7 @@ public partial class FreeAgencyScreen : BaseScreen
 		form.AddChild(NegotiationUi.LabeledField("Years", years, 130));
 		form.AddChild(NegotiationUi.LabeledField("Salary per year", salary, 170));
 
-		var offersLeft = UiTheme.CreateLabel($"{talks.OffersLeft} of {ContractNegotiation.MaxOffers} offers left",
+		var offersLeft = UiTheme.CreateLabel($"{talks.OffersLeft} of {talks.OffersAllowed} offers left",
 			16, talks.OffersLeft == 1 ? UiTheme.Injury : UiTheme.Accent);
 		offersLeft.SizeFlagsVertical = SizeFlags.ShrinkEnd;
 		form.AddChild(offersLeft);

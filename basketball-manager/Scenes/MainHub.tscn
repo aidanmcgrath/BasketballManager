@@ -74,28 +74,35 @@ alignment = 1
 
 [node name="ScheduleButton" type="Button" parent="MarginContainer/VBoxContainer/NavButtons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(240, 52)
+custom_minimum_size = Vector2(220, 52)
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Schedule"
 
 [node name="GameStrategyButton" type="Button" parent="MarginContainer/VBoxContainer/NavButtons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(240, 52)
+custom_minimum_size = Vector2(220, 52)
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Game Strategy"
 
 [node name="ViewRosterButton" type="Button" parent="MarginContainer/VBoxContainer/NavButtons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(240, 52)
+custom_minimum_size = Vector2(220, 52)
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "View Roster"
 
 [node name="StandingsButton" type="Button" parent="MarginContainer/VBoxContainer/NavButtons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(240, 52)
+custom_minimum_size = Vector2(220, 52)
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Standings"
+
+[node name="CoachButton" type="Button" parent="MarginContainer/VBoxContainer/NavButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Coach"

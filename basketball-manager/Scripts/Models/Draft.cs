@@ -15,7 +15,10 @@ public class DraftProspect
 	/// <summary>Where he's projected to go (1 = first pick), from the scouting estimates.</summary>
 	public int ProjectedPick { get; set; }
 
-	/// <summary>The scouted overall range shown to the user. Wider for lesser-known prospects.</summary>
+	/// <summary>
+	/// The league's scouted overall range (what a coach without Scout Master sees). Wider for lesser-known
+	/// prospects. Use <see cref="ScoutedRange"/> for what the user actually sees.
+	/// </summary>
 	public int RangeLow { get; set; }
 	public int RangeHigh { get; set; }
 
@@ -23,6 +26,27 @@ public class DraftProspect
 	{
 		Player = player;
 		EstimatedOverall = estimatedOverall;
+	}
+
+	/// <summary>
+	/// The overall range the user sees with their Scout Master perk at <paramref name="scoutLevel"/>: the scouts'
+	/// miss is cut down (the estimate moves toward his real overall) and the range narrows. Level 0 is the
+	/// league's range. Worked out from saved values, so it updates as soon as the perk is upgraded.
+	/// </summary>
+	public (int Low, int High) ScoutedRange(int scoutLevel)
+	{
+		var (errorFactor, rangeFactor) = CoachPerks.Scouting(scoutLevel);
+		double estimate = Player.Overall + (EstimatedOverall - Player.Overall) * errorFactor;
+		int center = (int)System.Math.Round(estimate);
+		int halfWidth = (int)System.Math.Round((RangeHigh - RangeLow) / 2.0 * rangeFactor);
+		return (center - halfWidth, center + halfWidth);
+	}
+
+	/// <summary>e.g. "64–70", or just "67" when scouting is certain.</summary>
+	public string ScoutedRangeText(int scoutLevel)
+	{
+		var (low, high) = ScoutedRange(scoutLevel);
+		return low == high ? low.ToString() : $"{low}–{high}";
 	}
 }
 

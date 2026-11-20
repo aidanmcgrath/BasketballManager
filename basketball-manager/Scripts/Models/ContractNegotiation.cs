@@ -47,7 +47,8 @@ public enum OfferReaction
 /// minimum). An offer's value is its salary, minus a penalty for each year it differs from what he
 /// asked for. Offers at or above his minimum are accepted; offers in between get a counter (his asking
 /// price comes down part of the way); very low offers offend him (his price goes up), and extremely low
-/// ones end talks immediately. The user gets three offers.
+/// ones end talks immediately. The user gets three offers (more with the coach's Negotiator perk, which
+/// also lowers his minimum).
 /// </summary>
 public class ContractNegotiation
 {
@@ -96,7 +97,20 @@ public class ContractNegotiation
 	public decimal MinimumSalary { get; private set; }
 
 	public int OffersMade { get; private set; }
-	public int OffersLeft => MaxOffers - OffersMade;
+
+	/// <summary>
+	/// The user's Negotiator perk level (0-3). Not saved with the negotiation: it's kept in sync with the
+	/// coach, so upgrading the perk mid-negotiation helps right away.
+	/// </summary>
+	public int NegotiatorLevel { get; set; }
+
+	/// <summary>Offers the user gets in these talks (3, plus any from the Negotiator perk).</summary>
+	public int OffersAllowed => MaxOffers + CoachPerks.NegotiatorExtraOffers(NegotiatorLevel);
+	public int OffersLeft => Math.Max(0, OffersAllowed - OffersMade);
+
+	/// <summary>The lowest offer value he'll actually take, after the Negotiator perk.</summary>
+	private decimal EffectiveMinimum =>
+		Math.Max(MinSalary, MinimumSalary * (1 - (decimal)CoachPerks.NegotiatorMinimumDiscount(NegotiatorLevel)));
 
 	public NegotiationStatus Status { get; private set; } = NegotiationStatus.Open;
 
@@ -154,7 +168,7 @@ public class ContractNegotiation
 
 		OfferReaction reaction;
 		string response;
-		if (value >= MinimumSalary)
+		if (value >= EffectiveMinimum)
 		{
 			reaction = OfferReaction.Accepted;
 			response = IsFreeAgent
@@ -188,7 +202,7 @@ public class ContractNegotiation
 		}
 		else
 		{
-			bool close = (double)(value / MinimumSalary) >= 1 - CloseWithin;
+			bool close = (double)(value / EffectiveMinimum) >= 1 - CloseWithin;
 			reaction = close ? OfferReaction.Close : OfferReaction.Countered;
 			ComeDown(value, close ? CloseConcession : CounterConcession);
 			response = close
@@ -235,7 +249,7 @@ public class ContractNegotiation
 	private void ComeDown(decimal offerValue, double share)
 	{
 		decimal lowered = AskingSalary - (AskingSalary - offerValue) * (decimal)share;
-		AskingSalary = RoundSalary(Math.Max(lowered, Math.Ceiling(MinimumSalary * 10) / 10));
+		AskingSalary = RoundSalary(Math.Max(lowered, Math.Ceiling(EffectiveMinimum * 10) / 10));
 	}
 
 	private static decimal RoundSalary(decimal salary) => Math.Round(salary, 1, MidpointRounding.AwayFromZero);

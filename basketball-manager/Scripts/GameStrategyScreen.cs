@@ -255,10 +255,15 @@ public partial class GameStrategyScreen : BaseScreen
 		var defenseFit = System.Enum.GetValues<DefensiveStrategy>()
 			.ToDictionary(s => s, s => DefensiveStrategies.FitPoints(s, myMinutes));
 
+		// The coach's Guru perks boost what each strategy is worth.
+		var coach = _team.HeadCoach;
+		System.Func<double, double> offenseBoost = p => CoachPerks.BoostOffense(coach, p);
+		System.Func<double, double> defenseBoost = p => CoachPerks.BoostDefense(coach, p);
+
 		if (nextGame is null)
 		{
-			_offensePanel.Refresh(offenseFit, null, "");
-			_defensePanel.Refresh(defenseFit, null, "");
+			_offensePanel.Refresh(offenseFit, null, "", offenseBoost);
+			_defensePanel.Refresh(defenseFit, null, "", defenseBoost);
 			return;
 		}
 
@@ -268,8 +273,8 @@ public partial class GameStrategyScreen : BaseScreen
 		var defenseMatchup = defenseFit.Keys.ToDictionary(s => s,
 			s => StrategyMatchup.DefensePoints(s, opponent, gameDate));
 
-		_offensePanel.Refresh(offenseFit, offenseMatchup, $"vs {opponent.Abbreviation}'s {opponent.DefensiveStrategy.DisplayName()}");
-		_defensePanel.Refresh(defenseFit, defenseMatchup, $"vs {opponent.Abbreviation}'s {opponent.OffensiveStrategy.DisplayName()} offense");
+		_offensePanel.Refresh(offenseFit, offenseMatchup, $"vs {opponent.Abbreviation}'s {opponent.DefensiveStrategy.DisplayName()}", offenseBoost);
+		_defensePanel.Refresh(defenseFit, defenseMatchup, $"vs {opponent.Abbreviation}'s {opponent.OffensiveStrategy.DisplayName()} offense", defenseBoost);
 	}
 
 	/// <summary>e.g. "Good (+0.8 pts/game)".</summary>
@@ -354,10 +359,12 @@ public partial class GameStrategyScreen : BaseScreen
 		/// <param name="fit">Roster fit for each option, in points per game.</param>
 		/// <param name="matchup">Matchup value against the next opponent for each option, or null if there's no next game.</param>
 		/// <param name="matchupContext">e.g. "vs LAL's Perimeter offense".</param>
+		/// <param name="boost">The coach's perk applied to a strategy's value (shown values include it).</param>
 		public void Refresh(
 			System.Collections.Generic.IReadOnlyDictionary<T, double> fit,
 			System.Collections.Generic.IReadOnlyDictionary<T, double>? matchup,
-			string matchupContext)
+			string matchupContext,
+			System.Func<double, double> boost)
 		{
 			// The ★ marks the option that suits this roster best on average (roster fit only;
 			// the matchup against the next opponent is shown separately and doesn't count).
@@ -369,14 +376,15 @@ public partial class GameStrategyScreen : BaseScreen
 			var selected = _getSelected();
 			_descriptionLabel.Text = _description(selected);
 
-			_fitLabel.Text = $"Roster fit: {ValueText(fit[selected])}";
-			_fitLabel.AddThemeColorOverride("font_color", ValueColor(fit[selected]));
+			double selectedFit = boost(fit[selected]);
+			_fitLabel.Text = $"Roster fit: {ValueText(selectedFit)}";
+			_fitLabel.AddThemeColorOverride("font_color", ValueColor(selectedFit));
 
 			_matchupLabel.Visible = matchup is not null;
 			if (matchup is not null)
 			{
 				// Shown as the total effect against this opponent: roster fit + matchup.
-				double total = fit[selected] + matchup[selected];
+				double total = boost(fit[selected] + matchup[selected]);
 				_matchupLabel.Text = $"Matchup {matchupContext}: {ValueText(total)}";
 				_matchupLabel.AddThemeColorOverride("font_color", ValueColor(total));
 			}

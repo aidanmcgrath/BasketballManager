@@ -20,16 +20,19 @@ public static class StrategyMatchup
 
 	/// <summary>
 	/// Total value of <paramref name="team"/>'s current offense in its game against <paramref name="opponent"/>:
-	/// roster fit plus matchup. This is the number shown on the Game Strategy screen's matchup line.
+	/// roster fit plus matchup, after the head coach's Offensive Guru perk. This is the number shown on the
+	/// Game Strategy screen's matchup line.
 	/// </summary>
 	public static double OffenseTotal(Team team, Team opponent, DateOnly date) =>
-		OffensiveStrategies.FitPoints(team.OffensiveStrategy, Lineup.GetGameMinutes(team, date))
-		+ OffensePoints(team, team.OffensiveStrategy, opponent, date);
+		CoachPerks.BoostOffense(team.HeadCoach,
+			OffensiveStrategies.FitPoints(team.OffensiveStrategy, Lineup.GetGameMinutes(team, date))
+			+ OffensePoints(team, team.OffensiveStrategy, opponent, date));
 
-	/// <summary>Total value of <paramref name="team"/>'s current defense against <paramref name="opponent"/>: roster fit plus matchup.</summary>
+	/// <summary>Total value of <paramref name="team"/>'s current defense against <paramref name="opponent"/>: roster fit plus matchup, after Defensive Guru.</summary>
 	public static double DefenseTotal(Team team, Team opponent, DateOnly date) =>
-		DefensiveStrategies.FitPoints(team.DefensiveStrategy, Lineup.GetGameMinutes(team, date))
-		+ DefensePoints(team.DefensiveStrategy, opponent, date);
+		CoachPerks.BoostDefense(team.HeadCoach,
+			DefensiveStrategies.FitPoints(team.DefensiveStrategy, Lineup.GetGameMinutes(team, date))
+			+ DefensePoints(team.DefensiveStrategy, opponent, date));
 
 	public static bool IsBad(double points) => points <= BadThreshold;
 }

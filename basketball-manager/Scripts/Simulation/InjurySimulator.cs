@@ -57,11 +57,16 @@ public static class InjurySimulator
 	{
 		var injuries = new List<Injury>();
 
-		// Some defensive strategies (the press) wear players down and raise their injury risk.
+		// Some defensive strategies (the press) wear players down and raise their injury risk;
+		// the user's Medic perk lowers it.
+		double homeRisk = DefensiveStrategies.InjuryRiskMultiplier(game.HomeTeam.DefensiveStrategy)
+			* CoachPerks.InjuryRiskMultiplier(game.HomeTeam.HeadCoach);
+		double awayRisk = DefensiveStrategies.InjuryRiskMultiplier(game.AwayTeam.DefensiveStrategy)
+			* CoachPerks.InjuryRiskMultiplier(game.AwayTeam.HeadCoach);
 		var lines = (game.HomeStats?.Players ?? Enumerable.Empty<PlayerGameStats>())
-				.Select(l => (Line: l, Risk: DefensiveStrategies.InjuryRiskMultiplier(game.HomeTeam.DefensiveStrategy)))
+				.Select(l => (Line: l, Risk: homeRisk))
 			.Concat((game.AwayStats?.Players ?? Enumerable.Empty<PlayerGameStats>())
-				.Select(l => (Line: l, Risk: DefensiveStrategies.InjuryRiskMultiplier(game.AwayTeam.DefensiveStrategy))));
+				.Select(l => (Line: l, Risk: awayRisk)));
 
 		foreach (var (line, risk) in lines)
 		{

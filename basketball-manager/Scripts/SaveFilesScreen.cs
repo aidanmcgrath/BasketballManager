@@ -5,8 +5,8 @@ using Godot;
 
 /// <summary>
 /// Load Game screen: the five save slots, each with its coach, team and in-game month/year,
-/// plus Load and Delete buttons. Also used when starting a new game with every slot full:
-/// the user is asked to delete a save, after which they can start the new game here.
+/// plus Load and Delete buttons. Also used when starting a new game with every slot full: then the
+/// rows have no buttons, and clicking one deletes that save (after confirming) and starts the new game in it.
 /// </summary>
 public partial class SaveFilesScreen : BaseScreen
 {
@@ -55,7 +55,7 @@ public partial class SaveFilesScreen : BaseScreen
 			_notice.Visible = true;
 			_notice.Text = hasFreeSlot
 				? "A save slot is free. You can start your new game now."
-				: $"All {SaveManager.SlotCount} save slots are full. Delete a save to start a new game.";
+				: "All save slots are full. Choose a save slot to delete to create a new save.";
 			_newGameButton.Visible = hasFreeSlot;
 		}
 	}
@@ -91,26 +91,84 @@ public partial class SaveFilesScreen : BaseScreen
 			return card;
 		}
 
+		string description;
 		if (summary is null)
 		{
 			// The save exists but its summary can't be read; still allow deleting it.
 			info.AddChild(UiTheme.CreateLabel("Unreadable save", 20, UiTheme.Injury));
-			row.AddChild(CreateDeleteButton(slot, "this unreadable save"));
+			description = "this unreadable save";
+		}
+		else
+		{
+			string monthYear = summary.CurrentDate.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
+			info.AddChild(UiTheme.CreateLabel(summary.CoachFullName, 20));
+			info.AddChild(UiTheme.CreateLabel($"{summary.TeamName}  ·  {monthYear}", 16, UiTheme.MutedText));
+			description = $"{summary.CoachFullName} ({summary.TeamName}, {monthYear})";
+		}
+
+		// New game with every slot full: no buttons, the whole row picks the save to delete.
+		if (_forNewGame)
+		{
+			MakeRowClickable(card, () => ConfirmDeleteForNewGame(slot, description));
 			return card;
 		}
 
-		string monthYear = summary.CurrentDate.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
-		info.AddChild(UiTheme.CreateLabel(summary.CoachFullName, 20));
-		info.AddChild(UiTheme.CreateLabel($"{summary.TeamName}  ·  {monthYear}", 16, UiTheme.MutedText));
+		if (summary is null)
+		{
+			row.AddChild(CreateDeleteButton(slot, description));
+			return card;
+		}
 
 		var loadButton = new Button { Text = "Load", CustomMinimumSize = new Vector2(110, 44), SizeFlagsVertical = SizeFlags.ShrinkCenter };
 		loadButton.AddThemeFontSizeOverride("font_size", 18);
 		loadButton.Pressed += () => LoadSlot(slot);
 		row.AddChild(loadButton);
 
-		row.AddChild(CreateDeleteButton(slot, $"{summary.CoachFullName} ({summary.TeamName}, {monthYear})"));
+		row.AddChild(CreateDeleteButton(slot, description));
 		return card;
 	}
+
+	/// <summary>Makes a whole slot card act like a button: pointer cursor, lighter on hover, click to act.</summary>
+	private static void MakeRowClickable(PanelContainer card, Action onClick)
+	{
+		var normal = UiTheme.CreateBox(UiTheme.RowEven, cornerRadius: 6, paddingHorizontal: 14, paddingVertical: 10, border: UiTheme.Border);
+		var hover = UiTheme.CreateBox(UiTheme.RowEven.Lightened(0.08f), cornerRadius: 6, paddingHorizontal: 14, paddingVertical: 10, border: UiTheme.Accent);
+
+		card.MouseFilter = MouseFilterEnum.Stop;
+		card.MouseDefaultCursorShape = CursorShape.PointingHand;
+		IgnoreMouse(card);
+		card.MouseEntered += () => card.AddThemeStyleboxOverride("panel", hover);
+		card.MouseExited += () => card.AddThemeStyleboxOverride("panel", normal);
+		card.GuiInput += e =>
+		{
+			if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true })
+				onClick();
+		};
+	}
+
+	/// <summary>Lets clicks and hovers on a card's contents count as being on the card itself.</summary>
+	private static void IgnoreMouse(Node node)
+	{
+		foreach (var child in node.GetChildren())
+		{
+			if (child is Control control)
+				control.MouseFilter = MouseFilterEnum.Ignore;
+			IgnoreMouse(child);
+		}
+	}
+
+	/// <summary>Deletes the chosen save (after confirming) and starts the new game in that slot.</summary>
+	private void ConfirmDeleteForNewGame(int slot, string description) => ConfirmPopup.Show(
+		this,
+		"Delete Save?",
+		$"Delete slot {slot}: {description} to make room for your new game? This can't be undone.",
+		confirmText: "Delete",
+		onConfirm: () =>
+		{
+			SaveManager.Delete(slot);
+			BeginNewGame();
+		},
+		destructive: true);
 
 	private Button CreateDeleteButton(int slot, string description)
 	{

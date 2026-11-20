@@ -8,11 +8,90 @@ public static class GameSession
 	/// <summary>The league for the current game, or null before a game has been started.</summary>
 	public static League? League { get; private set; }
 
+	private static Team? _selectedTeam;
+	private static Coach? _coach;
+
 	/// <summary>The team the user chose to manage.</summary>
-	public static Team? SelectedTeam { get; set; }
+	public static Team? SelectedTeam
+	{
+		get => _selectedTeam;
+		set { _selectedTeam = value; SyncCoachPerks(); }
+	}
 
 	/// <summary>The user (head coach). Set on the coach creation screen.</summary>
-	public static Coach? Coach { get; set; }
+	public static Coach? Coach
+	{
+		get => _coach;
+		set { _coach = value; SyncCoachPerks(); }
+	}
+
+	/// <summary>XP the coach earned from the last game (or skip forward) played, for the results screens.</summary>
+	public static List<XpAward> RecentXp { get; } = new();
+
+	/// <summary>Levels the coach gained from the last game (or skip forward) played.</summary>
+	public static int RecentLevelsGained { get; private set; }
+
+	/// <summary>
+	/// Puts the coach on the user's team (so their perks apply in games) and passes the Negotiator perk
+	/// to the user's open contract talks. Safe to call any time.
+	/// </summary>
+	public static void SyncCoachPerks()
+	{
+		if (League is { } league)
+		{
+			foreach (var team in league.Teams)
+				team.HeadCoach = team == _selectedTeam ? _coach : null;
+
+			int negotiator = _coach?.PerkLevel(CoachPerk.Negotiator) ?? 0;
+			if (league.Season.Offseason is { } offseason)
+			{
+				foreach (var talks in offseason.Negotiations.Concat(offseason.FreeAgentTalks))
+					talks.NegotiatorLevel = negotiator;
+			}
+		}
+	}
+
+	/// <summary>The coach's Scout Master level (0-3), for showing draft prospects' ranges.</summary>
+	public static int ScoutLevel => Coach?.PerkLevel(CoachPerk.ScoutMaster) ?? 0;
+
+	/// <summary>Spends one of the coach's perk points. Returns false if it couldn't be spent.</summary>
+	public static bool UpgradePerk(CoachPerk perk)
+	{
+		if (Coach is null || !Coach.Upgrade(perk))
+			return false;
+		SyncCoachPerks();
+		return true;
+	}
+
+	/// <summary>Gives the coach XP (if there is one) and records it for the results screens.</summary>
+	private static void AwardXp(int amount, string reason)
+	{
+		if (Coach is null || amount <= 0)
+			return;
+		RecentLevelsGained += Coach.AddExperience(amount);
+		RecentXp.Add(new XpAward(amount, reason));
+	}
+
+	private static void ClearRecentXp()
+	{
+		RecentXp.Clear();
+		RecentLevelsGained = 0;
+	}
+
+	/// <summary>XP for one of the user's games (regular season or postseason).</summary>
+	private static void AwardGameXp(Game game, bool postseason)
+	{
+		if (SelectedTeam is not { } team || !game.Involves(team) || game.Winner is not { } winner)
+			return;
+		bool won = winner == team;
+		var opponent = game.OpponentOf(team);
+		string result = postseason ? (won ? "Postseason win" : "Postseason loss") : (won ? "Win" : "Loss");
+		string reason = $"{result} {(game.IsHome(team) ? "vs" : "@")} {opponent.Name}";
+		int amount = postseason
+			? (won ? CoachXp.PostseasonWin : CoachXp.PostseasonLoss)
+			: (won ? CoachXp.RegularSeasonWin : CoachXp.RegularSeasonLoss);
+		AwardXp(amount, reason);
+	}
 
 	/// <summary>
 	/// The save slot this game autosaves to, or null if it isn't tied to a slot
@@ -28,6 +107,7 @@ public static class GameSession
 		SelectedTeam = null;
 		Coach = null;
 		SaveSlot = saveSlot;
+		ClearRecentXp();
 		return League;
 	}
 
@@ -39,6 +119,7 @@ public static class GameSession
 		SelectedTeam = loaded.UserTeam;
 		Coach = loaded.Coach;
 		SaveSlot = slot;
+		ClearRecentXp();
 		EnsurePlayoffsStarted();
 		EnsureOffseasonStepStarted();
 	}
@@ -76,6 +157,7 @@ public static class GameSession
 	/// </summary>
 	public static Game? SimulateNextGame(out InjuryReport report, Random? random = null)
 	{
+		ClearRecentXp();
 		var tracker = StartInjuryTracking();
 		var game = CanSimulateNextGame ? SimulateNextGame(random) : null;
 		report = tracker.Finish(game is null ? Array.Empty<Game>() : new[] { game });
@@ -131,7 +213,10 @@ public static class GameSession
 		if (League is not { } league || !league.Season.IsRegularSeasonComplete || league.Season.Playoffs is not null)
 			return;
 
-		league.Season.Playoffs = Playoffs.Create(league.Season);
+		var playoffs = league.Season.Playoffs = Playoffs.Create(league.Season);
+		// A top-6 finish clinches a playoff spot outright (seeds 7 and 8 are earned in the play-in).
+		if (SelectedTeam is { } team && playoffs.SeedOf(team) is { } seed)
+			AwardXp(CoachXp.PlayoffBerth, $"Clinched the {seed} seed");
 		CatchUpPlayoffs(random);
 	}
 
@@ -256,6 +341,8 @@ public static class GameSession
 			EnsureDraftCreated(random);
 			DraftManager.SimulateUntilUserPick(league, offseason.Draft!, SelectedTeam, random ?? Random.Shared);
 		}
+		// New contract talks pick up the coach's Negotiator perk.
+		SyncCoachPerks();
 	}
 
 	/// <summary>
@@ -315,10 +402,32 @@ public static class GameSession
 		if (playoffs.UnplayedGames.FirstOrDefault() is not { } first)
 			return false;
 
-		foreach (var game in playoffs.UnplayedGames.Where(g => g.Date == first.Date).ToList())
+		var team = SelectedTeam;
+		int? seedBefore = team is null ? null : playoffs.SeedOf(team);
+		var games = playoffs.UnplayedGames.Where(g => g.Date == first.Date).ToList();
+		foreach (var game in games)
+		{
 			GameSimulator.Simulate(game, random);
+			AwardGameXp(game, postseason: true);
+		}
 		// Postseason stats are kept out of the regular-season totals.
 		playoffs.Advance();
+
+		if (team is not null)
+		{
+			// Milestones: winning a play-in spot, and winning a series (the Finals = the championship).
+			if (seedBefore is null && playoffs.SeedOf(team) is { } seed)
+				AwardXp(CoachXp.PlayoffBerth, $"Clinched the {seed} seed");
+			foreach (var game in games.Where(g => g.Involves(team)))
+			{
+				if (playoffs.SeriesOf(game) is { } series && series.Winner == team && series.Games[^1] == game)
+				{
+					AwardXp(CoachXp.SeriesWin(series.Round), series.Round == PlayoffRound.Finals
+						? "Won the NBA Championship"
+						: $"Won the {series.Round.DisplayName()}");
+				}
+			}
+		}
 		return true;
 	}
 
@@ -347,6 +456,7 @@ public static class GameSession
 
 		var team = SelectedTeam;
 		var season = League.Season;
+		ClearRecentXp();
 		var tracker = StartInjuryTracking();
 		var userGames = new List<Game>();
 		bool autoAssigned = false;
@@ -436,6 +546,7 @@ public static class GameSession
 		{
 			GameSimulator.Simulate(game, random);
 			season.RecordGameStats(game);
+			AwardGameXp(game, postseason: false);
 		}
 	}
 }

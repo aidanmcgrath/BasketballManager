@@ -141,12 +141,22 @@ public static class GameSimulator
 		var homeStyle = OffensiveStrategies.StyleFor(homeOffense, homeMinutes).Against(awayDefenseStyle);
 		var awayStyle = OffensiveStrategies.StyleFor(awayOffense, awayMinutes).Against(homeDefenseStyle);
 
-		double homeStrategyPoints = OffensiveStrategies.FitPoints(homeOffense, homeMinutes)
-			+ DefensiveStrategies.FitPoints(homeDefense, homeMinutes)
-			+ DefensiveStrategies.MatchupPoints(homeDefense, awayOffense, awayMinutes);
-		double awayStrategyPoints = OffensiveStrategies.FitPoints(awayOffense, awayMinutes)
-			+ DefensiveStrategies.FitPoints(awayDefense, awayMinutes)
-			+ DefensiveStrategies.MatchupPoints(awayDefense, homeOffense, homeMinutes);
+		double homeDefenseMatchup = DefensiveStrategies.MatchupPoints(homeDefense, awayOffense, awayMinutes);
+		double awayDefenseMatchup = DefensiveStrategies.MatchupPoints(awayDefense, homeOffense, homeMinutes);
+		double homeOffenseFit = OffensiveStrategies.FitPoints(homeOffense, homeMinutes);
+		double awayOffenseFit = OffensiveStrategies.FitPoints(awayOffense, awayMinutes);
+		double homeDefenseFit = DefensiveStrategies.FitPoints(homeDefense, homeMinutes);
+		double awayDefenseFit = DefensiveStrategies.FitPoints(awayDefense, awayMinutes);
+
+		double homeStrategyPoints = homeOffenseFit + homeDefenseFit + homeDefenseMatchup;
+		double awayStrategyPoints = awayOffenseFit + awayDefenseFit + awayDefenseMatchup;
+
+		// The user's Guru perks boost their own offense / defense totals (fit + matchup, as shown on the
+		// Game Strategy screen). Only the extra value is added, so AI-vs-AI games are unchanged.
+		homeStrategyPoints += CoachStrategyBonus(game.HomeTeam.HeadCoach,
+			homeOffenseFit - awayDefenseMatchup, homeDefenseFit + homeDefenseMatchup);
+		awayStrategyPoints += CoachStrategyBonus(game.AwayTeam.HeadCoach,
+			awayOffenseFit - homeDefenseMatchup, awayDefenseFit + awayDefenseMatchup);
 
 		// --- Final score ---
 		double strengthDifference = TeamStrength(homeMinutes) - TeamStrength(awayMinutes);
@@ -198,6 +208,12 @@ public static class GameSimulator
 		// Everyone who played has a chance of getting hurt, more so the more minutes they logged.
 		game.Injuries.AddRange(InjurySimulator.RollInjuries(game, random));
 	}
+
+	/// <summary>Extra points per game from the coach's Guru perks, given the team's offense and defense totals.</summary>
+	private static double CoachStrategyBonus(Coach? coach, double offenseTotal, double defenseTotal) =>
+		coach is null ? 0 :
+		CoachPerks.BoostOffense(coach, offenseTotal) - offenseTotal
+		+ CoachPerks.BoostDefense(coach, defenseTotal) - defenseTotal;
 
 	/// <summary>Strength of <paramref name="team"/> for a game on <paramref name="date"/> (accounts for injuries).</summary>
 	public static double TeamStrength(Team team, DateOnly date) => TeamStrength(Lineup.GetGameMinutes(team, date));

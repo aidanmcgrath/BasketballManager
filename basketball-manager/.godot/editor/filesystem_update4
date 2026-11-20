@@ -31,3 +31,4 @@ res://Scripts/StandingsScreen.cs
 res://Scripts/Managers/SeasonManager.cs
 res://Scripts/GameStrategyScreen.cs
 res://Scripts/TradeCenterScreen.cs
+res://Scripts/CoachScreen.cs

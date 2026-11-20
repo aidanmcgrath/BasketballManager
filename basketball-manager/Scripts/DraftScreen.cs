@@ -320,6 +320,13 @@ public partial class DraftScreen : BaseScreen
 		static Label Fixed(string text, int width) => FixedLabel(UiTheme.CreateLabel(text, FontSize, UiTheme.MutedText), width);
 	}
 
+	/// <summary>Middle of the prospect's scouted range (as the user sees it, with Scout Master).</summary>
+	private static int ScoutedMidpoint(DraftProspect prospect)
+	{
+		var (low, high) = prospect.ScoutedRange(GameSession.ScoutLevel);
+		return (low + high) / 2;
+	}
+
 	private static Label FixedLabel(Label label, int width)
 	{
 		label.CustomMinimumSize = new Vector2(width, 0);
@@ -421,8 +428,8 @@ public partial class DraftScreen : BaseScreen
 			FixedLabel(UiTheme.CreateLabel(player.Position.Abbreviation(), FontSize), PosWidth),
 			FixedLabel(UiTheme.CreateLabel(player.Age.ToString(), FontSize), AgeWidth),
 			FixedLabel(UiTheme.CreateLabel(player.HeightDisplay, FontSize), HeightWidth),
-			FixedLabel(UiTheme.CreateLabel($"{prospect.RangeLow}–{prospect.RangeHigh}", FontSize,
-				UiTheme.RatingColor((prospect.RangeLow + prospect.RangeHigh) / 2)), RangeWidth)));
+			FixedLabel(UiTheme.CreateLabel(prospect.ScoutedRangeText(GameSession.ScoutLevel), FontSize,
+				UiTheme.RatingColor(ScoutedMidpoint(prospect))), RangeWidth)));
 		return row;
 	}
 
@@ -477,7 +484,7 @@ public partial class DraftScreen : BaseScreen
 		_actionBar.AddChild(row);
 
 		var info = UiTheme.CreateLabel(_selected is { } s
-			? $"{s.Player.FullName}  ·  {s.Player.Position.Abbreviation()}  ·  Projected #{s.ProjectedPick}  ·  Scouted {s.RangeLow}–{s.RangeHigh}"
+			? $"{s.Player.FullName}  ·  {s.Player.Position.Abbreviation()}  ·  Projected #{s.ProjectedPick}  ·  Scouted {s.ScoutedRangeText(GameSession.ScoutLevel)}"
 			: "Select a prospect.", 16);
 		info.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 		row.AddChild(info);
