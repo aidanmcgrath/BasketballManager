@@ -194,8 +194,8 @@ public static class PlayerFactory
 	/// </summary>
 	/// <param name="existing">
 	/// Players already on the roster (e.g. real starters): their spots are left out, so only the rest
-	/// are generated and the position spread stays even. Generated players at an existing player's
-	/// position are kept below his overall, so they don't take his starting job.
+	/// are generated and the position spread stays even. Every generated player is kept below the
+	/// lowest overall among the existing players, at any position.
 	/// </param>
 	public static List<Player> GenerateRoster(int size, Random? random = null, IReadOnlyCollection<Player>? existing = null)
 	{
@@ -207,12 +207,9 @@ public static class PlayerFactory
 		foreach (var player in existing)
 			needed.Remove(player.Position);
 
-		return needed.Select(position =>
-		{
-			var atPosition = existing.Where(p => p.Position == position).ToList();
-			int? cap = atPosition.Count > 0 ? atPosition.Min(p => p.Overall) - 1 : null;
-			return GeneratePlayer(position, random, cap);
-		}).ToList();
+		// Generated players stay below the team's worst existing player (at any position).
+		int? cap = existing.Count > 0 ? existing.Min(p => p.Overall) - 1 : null;
+		return needed.Select(position => GeneratePlayer(position, random, cap)).ToList();
 	}
 
 	/// <summary>Salary in millions for a given overall, before random variation.</summary>
