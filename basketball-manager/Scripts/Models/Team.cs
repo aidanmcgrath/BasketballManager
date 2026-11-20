@@ -25,6 +25,23 @@ public class Team
 	/// <summary>Combined salary of every rostered player, in millions.</summary>
 	public decimal Payroll => Roster.Sum(p => p.Salary);
 
+	/// <summary>
+	/// The team's overall rating: a weighted average of its top 10 players by OVR, with the best five
+	/// (the likely starters) counting double. Deep-bench players don't affect it.
+	/// </summary>
+	public int Overall
+	{
+		get
+		{
+			var top = Roster.Select(p => p.Overall).OrderByDescending(o => o).Take(10).ToList();
+			if (top.Count == 0)
+				return 0;
+			double weighted = top.Select((o, i) => o * (i < 5 ? 2.0 : 1.0)).Sum();
+			double weights = top.Select((_, i) => i < 5 ? 2.0 : 1.0).Sum();
+			return (int)System.Math.Round(weighted / weights);
+		}
+	}
+
 	public Team(string abbreviation, string city, string name, Division division, TeamColors colors)
 	{
 		Abbreviation = abbreviation;

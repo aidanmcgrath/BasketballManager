@@ -5,6 +5,7 @@ using System.Collections.Generic;
 /// Rough, position-specific overall rating formula.
 ///
 /// Overall = weighted average of the skill ratings (weights differ by position)
+///         + an elite bonus: points above 80 on any rating count extra (same weights)
 ///         + a small height adjustment relative to the typical height for that position.
 /// </summary>
 public static class OverallCalculator
@@ -14,6 +15,12 @@ public static class OverallCalculator
 
 	/// <summary>The height adjustment never moves the overall more than this many points either way.</summary>
 	private const double MaxHeightAdjustment = 3.0;
+
+	/// <summary>Ratings above this are elite: each point above it counts extra toward the overall.</summary>
+	private const int EliteThreshold = 80;
+
+	/// <summary>How much extra each elite point counts (0.75 = a 95 counts like 95 + 15 x 0.75).</summary>
+	private const double EliteBonusRate = 0.75;
 
 	/// <summary>Typical height (inches) for each position.</summary>
 	private static readonly Dictionary<Position, int> TypicalHeight = new()
@@ -120,6 +127,35 @@ public static class OverallCalculator
 	/// <summary>How much each rating counts toward the overall at a position.</summary>
 	public static IReadOnlyDictionary<RatingType, double> GetWeights(Position position) => Weights[position];
 
+	/// <summary>
+	/// Moves a player's ratings so his overall lands exactly on <paramref name="target"/>: first all ratings
+	/// shift together (keeping the player's shape), then single ratings are fine-tuned one point at a time
+	/// (most important for the position first), since whole-point shifts can step right over the target.
+	/// </summary>
+	public static void AdjustToOverall(Player player, int target)
+	{
+		var types = Enum.GetValues<RatingType>();
+		for (int pass = 0; pass < 10 && player.Overall != target; pass++)
+		{
+			// Elite ratings make one point of shift worth more than one point of overall, so shift by a
+			// bit less than the miss (but at least one point) to avoid bouncing around the target.
+			int miss = target - player.Overall;
+			int shift = Math.Sign(miss) * Math.Max(1, (int)(Math.Abs(miss) * 0.7));
+			foreach (var type in types)
+				player.Ratings.Set(type, player.Ratings.Get(type) + shift);
+		}
+
+		var weights = Weights[player.Position];
+		var byWeight = new List<RatingType>(types);
+		byWeight.Sort((a, b) => weights.GetValueOrDefault(b, 0).CompareTo(weights.GetValueOrDefault(a, 0)));
+		for (int step = 0; step < 200 && player.Overall != target; step++)
+		{
+			int direction = Math.Sign(target - player.Overall);
+			var type = byWeight[step % byWeight.Count];
+			player.Ratings.Set(type, player.Ratings.Get(type) + direction);
+		}
+	}
+
 	public static int Calculate(Player player) =>
 		Calculate(player.Ratings, player.HeightInches, player.Position);
 
@@ -134,6 +170,14 @@ public static class OverallCalculator
 		}
 
 		double skillScore = weightedSum / totalWeight;
+
+		// Elite skills count extra: every point a rating sits above the elite line adds a bit more,
+		// using the same position weights. A player who is great at a few important things (a shooter
+		// like Curry, a passer like Jokić) rates highly without needing to be good at everything.
+		double eliteSum = 0;
+		foreach (var (rating, weight) in Weights[position])
+			eliteSum += Math.Max(0, ratings.Get(rating) - EliteThreshold) * weight;
+		skillScore += eliteSum / totalWeight * EliteBonusRate;
 
 		double heightAdjustment = Math.Clamp(
 			(heightInches - TypicalHeight[position]) * HeightPointsPerInch,

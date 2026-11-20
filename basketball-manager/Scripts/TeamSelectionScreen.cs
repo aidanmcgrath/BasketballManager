@@ -15,6 +15,8 @@ public partial class TeamSelectionScreen : BaseScreen
 		var league = GameSession.League ?? GameSession.StartNewGame();
 		var teams = league.Teams;
 
+		AddRandomTeamButton(teams);
+
 		foreach (var conference in Enum.GetValues<Conference>())
 		{
 			container.AddChild(CreateHeader($"{conference} Conference", 24, ConferenceHeaderColor));
@@ -37,6 +39,28 @@ public partial class TeamSelectionScreen : BaseScreen
 		}
 	}
 
+	/// <summary>A "Random Team" button just under the title, which picks any team for the user.</summary>
+	private void AddRandomTeamButton(System.Collections.Generic.IReadOnlyList<Team> teams)
+	{
+		var button = new Button
+		{
+			Text = "Random Team",
+			CustomMinimumSize = new Vector2(220, 40),
+			SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+		};
+		button.AddThemeFontSizeOverride("font_size", 18);
+		button.AddThemeStyleboxOverride("normal", CreateButtonStyle(UiTheme.Accent.Darkened(0.15f)));
+		button.AddThemeStyleboxOverride("hover", CreateButtonStyle(UiTheme.Accent));
+		button.AddThemeStyleboxOverride("pressed", CreateButtonStyle(UiTheme.Accent.Darkened(0.35f)));
+		button.AddThemeStyleboxOverride("focus", CreateFocusStyle());
+		foreach (var colorName in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color" })
+			button.AddThemeColorOverride(colorName, Colors.White);
+		button.Pressed += () => OnTeamSelected(teams[Random.Shared.Next(teams.Count)]);
+
+		var title = GetNode<Label>("MarginContainer/VBoxContainer/TitleLabel");
+		title.AddSibling(button);
+	}
+
 	private void OnTeamSelected(Team team)
 	{
 		GameSession.SelectedTeam = team;
@@ -56,10 +80,19 @@ public partial class TeamSelectionScreen : BaseScreen
 		var button = new Button
 		{
 			Text = team.FullName,
+			Alignment = HorizontalAlignment.Left,
 			CustomMinimumSize = new Vector2(0, 36),
 			SizeFlagsHorizontal = SizeFlags.ExpandFill,
 		};
 		button.AddThemeFontSizeOverride("font_size", 16);
+
+		// The team's OVR sits at the right end of the button.
+		var overall = UiTheme.CreateLabel($"{team.Overall} OVR", 14, team.Colors.TextOnPrimary with { A = 0.85f },
+			HorizontalAlignment.Right);
+		overall.MouseFilter = MouseFilterEnum.Ignore;
+		overall.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+		overall.OffsetRight = -10;
+		button.AddChild(overall);
 
 		var primary = team.Colors.Primary;
 		button.AddThemeStyleboxOverride("normal", CreateButtonStyle(primary));

@@ -107,12 +107,7 @@ public static class ProgressionSimulator
 		foreach (var type in types)
 			player.Ratings.Set(type, (int)Math.Round(raw[type]));
 
-		// Nudge everything together so the overall lands on the target (a couple of passes handles rounding).
-		for (int pass = 0; pass < 3 && player.Overall != target; pass++)
-		{
-			int miss = target - player.Overall;
-			foreach (var type in types)
-				player.Ratings.Set(type, player.Ratings.Get(type) + miss);
-		}
+		// Nudge the ratings so the overall lands on the target.
+		OverallCalculator.AdjustToOverall(player, target);
 	}
 }

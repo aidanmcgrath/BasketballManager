@@ -28,8 +28,6 @@ public static class PlayerFactory
 	private const int MinWeightPounds = 160;
 	private const int MaxWeightPounds = 300;
 
-	private const int MaxRatingAdjustPasses = 25;
-
 	public const int MinAge = 18;
 	public const int MaxAge = 42;
 
@@ -143,12 +141,13 @@ public static class PlayerFactory
 	/// </summary>
 	/// <param name="position">Position to generate; random if not given.</param>
 	/// <param name="random">Random source; pass a seeded one for reproducible results.</param>
-	public static Player GeneratePlayer(Position? position = null, Random? random = null)
+	/// <param name="maxOverall">Highest overall allowed (rolls above it are re-rolled); none if not given.</param>
+	public static Player GeneratePlayer(Position? position = null, Random? random = null, int? maxOverall = null)
 	{
 		random ??= Random.Shared;
 
 		var playerPosition = position ?? (Position)random.Next(Enum.GetValues<Position>().Length);
-		int targetOverall = RollOverall(random);
+		int targetOverall = RollOverall(random, Math.Max(maxOverall ?? MaxOverall, MinOverall + 5));
 
 		var player = new Player(
 			Pick(FirstNames, random),
@@ -193,15 +192,27 @@ public static class PlayerFactory
 	/// Generates a full roster with an even spread of positions
 	/// (with 15 players: three at each of PG, SG, SF, PF and C).
 	/// </summary>
-	public static List<Player> GenerateRoster(int size, Random? random = null)
+	/// <param name="existing">
+	/// Players already on the roster (e.g. real starters): their spots are left out, so only the rest
+	/// are generated and the position spread stays even. Generated players at an existing player's
+	/// position are kept below his overall, so they don't take his starting job.
+	/// </param>
+	public static List<Player> GenerateRoster(int size, Random? random = null, IReadOnlyCollection<Player>? existing = null)
 	{
 		random ??= Random.Shared;
+		existing ??= Array.Empty<Player>();
 		var positions = Enum.GetValues<Position>();
 
-		var roster = new List<Player>(size);
-		for (int i = 0; i < size; i++)
-			roster.Add(GeneratePlayer(positions[i % positions.Length], random));
-		return roster;
+		var needed = Enumerable.Range(0, size).Select(i => positions[i % positions.Length]).ToList();
+		foreach (var player in existing)
+			needed.Remove(player.Position);
+
+		return needed.Select(position =>
+		{
+			var atPosition = existing.Where(p => p.Position == position).ToList();
+			int? cap = atPosition.Count > 0 ? atPosition.Min(p => p.Overall) - 1 : null;
+			return GeneratePlayer(position, random, cap);
+		}).ToList();
 	}
 
 	/// <summary>Salary in millions for a given overall, before random variation.</summary>
@@ -218,12 +229,12 @@ public static class PlayerFactory
 		return (decimal)salary;
 	}
 
-	private static int RollOverall(Random random)
+	private static int RollOverall(Random random, int maxOverall = MaxOverall)
 	{
 		while (true)
 		{
 			int overall = (int)Math.Round(NextGaussian(random, OverallMean, OverallStdDev));
-			if (overall >= MinOverall && overall <= MaxOverall)
+			if (overall >= MinOverall && overall <= maxOverall)
 				return overall;
 		}
 	}
@@ -253,19 +264,11 @@ public static class PlayerFactory
 			baseRatings[(int)type] = targetOverall + emphasis + NextGaussian(random, 0, RatingNoiseStdDev);
 		}
 
-		// Shifting every rating by a whole number moves the overall by the same amount
-		// (unless ratings hit the 0/99 caps), so this converges within a few passes.
-		int shift = 0;
-		for (int pass = 0; pass < MaxRatingAdjustPasses; pass++)
-		{
-			foreach (var type in ratingTypes)
-				player.Ratings.Set(type, (int)Math.Round(baseRatings[(int)type] + shift));
+		foreach (var type in ratingTypes)
+			player.Ratings.Set(type, (int)Math.Round(baseRatings[(int)type]));
 
-			int difference = targetOverall - player.Overall;
-			if (difference == 0)
-				break;
-			shift += difference;
-		}
+		// Shift (and fine-tune) until the overall lands exactly on the target.
+		OverallCalculator.AdjustToOverall(player, targetOverall);
 	}
 
 	/// <summary>Weight follows height, with stronger players carrying more mass.</summary>

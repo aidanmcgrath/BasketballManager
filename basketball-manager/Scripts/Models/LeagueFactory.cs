@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 public static class LeagueFactory
 {
@@ -19,7 +20,10 @@ public static class LeagueFactory
 		var teams = CreateNbaTeams();
 		foreach (var team in teams)
 		{
-			team.Roster.AddRange(PlayerFactory.GenerateRoster(RosterSize, random));
+			// Real players (where they've been added) come first; generated players fill out the roster.
+			var realPlayers = RealPlayers.CreateFor(team);
+			team.Roster.AddRange(realPlayers);
+			team.Roster.AddRange(PlayerFactory.GenerateRoster(RosterSize, random, realPlayers));
 			// Veterans get a made-up record of their seasons before the game starts.
 			foreach (var player in team.Roster)
 				CareerHistoryGenerator.Generate(player, random);
