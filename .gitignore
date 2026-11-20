@@ -1,0 +1,20 @@
+# Godot's local cache (imported assets, compiled C# builds, editor state). Rebuilt automatically by the editor.
+.godot/
+
+# Godot 3-style C# build folder, in case it ever appears
+.mono/
+
+# C# / IDE build output
+bin/
+obj/
+*.user
+.vs/
+
+# Godot export output and per-machine export settings (can contain signing keys/passwords)
+export_presets.cfg
+/build/
+/exports/
+
+# OS clutter
+.DS_Store
+Thumbs.db
