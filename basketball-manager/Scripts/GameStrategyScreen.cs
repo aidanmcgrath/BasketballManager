@@ -44,6 +44,43 @@ public partial class GameStrategyScreen : BaseScreen
 		BuildPlayerRows();
 		BuildStrategyPanels();
 		UpdateTotalMinutes();
+
+		if (Tutorial.Step == TutorialStep.OpenStrategy)
+			Tutorial.Advance(TutorialStep.Rotation);
+		ShowTutorialTip();
+	}
+
+	private Button _autoAssignButton = null!;
+
+	/// <summary>
+	/// Coach Johnson's tour: the rotation first (tip over the strategy side, Auto-assign pulsing), then the
+	/// strategies (tip over the rotation side), then back to the hub for the first game.
+	/// </summary>
+	private void ShowTutorialTip()
+	{
+		const int width = 480;
+		switch (Tutorial.Step)
+		{
+			case TutorialStep.Rotation:
+				// Two parts, both on the right (over the strategies): the rotation, then Auto-assign.
+				CoachTip.Show(this, TipCorner.BottomRight, width, Tutorial.HandInPocket, Tutorial.RotationText,
+					"Next", () =>
+						CoachTip.Show(this, TipCorner.BottomRight, width, Tutorial.Confident, Tutorial.AutoAssignText,
+							"Next", () => { Tutorial.Advance(TutorialStep.Strategies); ShowTutorialTip(); })
+							.Highlight(_autoAssignButton));
+				break;
+			case TutorialStep.Strategies:
+				CoachTip.Show(this, TipCorner.BottomLeft, 620, Tutorial.Welcome, Tutorial.StrategiesText,
+						"Got It", () => { Tutorial.Advance(TutorialStep.PlayFirstGame); ShowTutorialTip(); },
+						fontSize: 18, imageSize: new Vector2(150, 180))
+					.Highlight(GetNode<Control>("%OffensePanel"))
+					.Highlight(GetNode<Control>("%DefensePanel"));
+				break;
+			case TutorialStep.PlayFirstGame:
+				CoachTip.Show(this, TipCorner.BottomLeft, width, Tutorial.Confident, Tutorial.StrategyDoneText)
+					.Highlight(_backButton);
+				break;
+		}
 	}
 
 	private void SetUpHeader()
@@ -98,6 +135,7 @@ public partial class GameStrategyScreen : BaseScreen
 			UpdateTotalMinutes();
 		};
 
+		_autoAssignButton = button;
 		var totalPanel = GetNode<PanelContainer>("%TotalMinutesPanel");
 		var header = totalPanel.GetParent();
 		header.AddChild(button);

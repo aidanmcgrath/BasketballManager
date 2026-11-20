@@ -78,6 +78,56 @@ public partial class MainHubScreen : BaseScreen
 		UpdateRecord();
 		BuildNextGameCard();
 		UpdateCoachButton();
+		ShowTutorialTip();
+	}
+
+	/// <summary>The Simulate/Play Game button on the next-game card, if there's a game to play.</summary>
+	private Button? _simulateButton;
+
+	/// <summary>Coach Johnson's tour: on the hub he points the user at the next screen to visit.</summary>
+	private void ShowTutorialTip()
+	{
+		CoachTip.Clear(this);
+		var card = GetNode<PanelContainer>("%NextGameCard");
+		card.Visible = true;
+		if (!Tutorial.IsActive)
+			return;
+
+		// The roster has been seen: on to Game Strategy.
+		if (Tutorial.Step == TutorialStep.LeaveRoster)
+			Tutorial.Advance(TutorialStep.OpenStrategy);
+		// The first game has been played (e.g. with Skip Forward): time to wrap up.
+		if (Tutorial.Step == TutorialStep.PlayFirstGame && _season.GamesFor(_team).Any(g => g.IsPlayed))
+			Tutorial.Advance(TutorialStep.WrapUp);
+
+		// While he's showing the user around, the next-game card is hidden and he takes over the middle of the screen.
+		const int bigWidth = 1000;
+		const int bigFont = 21;
+		var bigImage = new Vector2(250, 300);
+		const int width = 250; // fits beside the next-game card
+		switch (Tutorial.Step)
+		{
+			case TutorialStep.OpenRoster or TutorialStep.ViewPlayer:
+				card.Visible = false;
+				CoachTip.Show(this, TipCorner.Center, bigWidth, Tutorial.HandInPocket, Tutorial.OpenRosterText,
+						allowSkip: true, onSkip: Refresh, fontSize: bigFont, imageSize: bigImage)
+					.Highlight(GetNode<Button>("%ViewRosterButton"));
+				break;
+			case TutorialStep.OpenStrategy or TutorialStep.Rotation or TutorialStep.Strategies:
+				card.Visible = false;
+				CoachTip.Show(this, TipCorner.Center, bigWidth, Tutorial.Confident, Tutorial.OpenStrategyText,
+						fontSize: bigFont, imageSize: bigImage)
+					.Highlight(GetNode<Button>("%GameStrategyButton"));
+				break;
+			case TutorialStep.PlayFirstGame:
+				CoachTip.Show(this, TipCorner.MiddleRight, width, Tutorial.Welcome, Tutorial.PlayFirstGameText)
+					.Highlight(_simulateButton);
+				break;
+			case TutorialStep.WrapUp:
+				CoachTip.Show(this, TipCorner.MiddleRight, width, Tutorial.Confident, Tutorial.WrapUpText,
+					"Got It", () => { Tutorial.Finish(); CoachTip.Clear(this); });
+				break;
+		}
 	}
 
 	/// <summary>e.g. "13-6  ·  4th in the Western Conference  ·  2 GB".</summary>
@@ -127,6 +177,7 @@ public partial class MainHubScreen : BaseScreen
 		var content = new VBoxContainer();
 		content.AddThemeConstantOverride("separation", 14);
 		card.AddChild(content);
+		_simulateButton = null;
 
 		var game = _season.UpcomingGameFor(_team);
 		if (game is null)
@@ -198,6 +249,7 @@ public partial class MainHubScreen : BaseScreen
 		simulateButton.AddThemeFontSizeOverride("font_size", 24);
 		simulateButton.Pressed += OnSimulateGamePressed;
 		buttons.AddChild(simulateButton);
+		_simulateButton = simulateButton;
 
 		if (isPostseason)
 		{

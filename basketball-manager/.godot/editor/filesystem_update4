@@ -33,3 +33,4 @@ res://Scripts/GameStrategyScreen.cs
 res://Scripts/TradeCenterScreen.cs
 res://Scripts/CoachScreen.cs
 res://Scripts/CoachOfficeScreen.cs
+res://Scripts/UI/CoachTip.cs

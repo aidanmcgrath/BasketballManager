@@ -121,6 +121,7 @@ public static class SaveManager
 				FirstName = coach.FirstName,
 				LastName = coach.LastName,
 				HasSeenPlayoffIntro = coach.HasSeenPlayoffIntro,
+				TutorialStep = coach.TutorialStep,
 				Experience = coach.Experience,
 				Perks = coach.PerkLevels.Where(kv => kv.Value > 0).ToDictionary(kv => kv.Key, kv => kv.Value),
 			},
@@ -372,7 +373,12 @@ public static class SaveManager
 
 		var league = new League(teams.Values.ToList(), season);
 		league.FreeAgents.AddRange(freeAgents);
-		var coach = new Coach(file.Coach.FirstName, file.Coach.LastName) { HasSeenPlayoffIntro = file.Coach.HasSeenPlayoffIntro };
+		var coach = new Coach(file.Coach.FirstName, file.Coach.LastName)
+		{
+			HasSeenPlayoffIntro = file.Coach.HasSeenPlayoffIntro,
+			// Saves from before the tour existed have already played past it.
+			TutorialStep = file.Coach.TutorialStep ?? TutorialStep.Done,
+		};
 		coach.Restore(file.Coach.Experience, file.Coach.Perks);
 		return new LoadedGame(league, teams[file.UserTeam], coach);
 	}
@@ -559,6 +565,9 @@ public static class SaveManager
 		public string FirstName { get; set; } = "";
 		public string LastName { get; set; } = "";
 		public bool HasSeenPlayoffIntro { get; set; }
+
+		/// <summary>First-game tour progress, or null in older saves (treated as finished).</summary>
+		public TutorialStep? TutorialStep { get; set; }
 
 		/// <summary>Career XP (older saves don't have it: the coach starts at level 1).</summary>
 		public int Experience { get; set; }

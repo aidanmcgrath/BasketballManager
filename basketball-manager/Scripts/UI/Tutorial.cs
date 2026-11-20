@@ -1,0 +1,80 @@
+/// <summary>
+/// Coach Johnson's first-game tour: after the welcome conversation, he walks the user through the Roster
+/// (and a player's full ratings card), the Game Strategy screen (rotation, then strategies), and their
+/// first game, then lets them know he'll pop in when new things come up.
+///
+/// Progress is saved on the coach (<see cref="Coach.TutorialStep"/>). Each screen in the tour asks for the
+/// current step and shows the matching <see cref="CoachTip"/>; the lines and pictures live here.
+/// </summary>
+public static class Tutorial
+{
+	// Pictures of Coach Johnson (Scripts/Assets). Consecutive tips use different ones.
+	public const string HandInPocket = "AssistantCoachHandInPocket.png";
+	public const string Welcome = "AssistantCoachWelcome.png";
+	public const string Shrug = "AssistantCoachShrug.png";
+	public const string Confident = "AssistantCoachConfident.png";
+	public const string Confused = "AssistantCoachConfused.png";
+
+	/// <summary>The current step (Done when there's no coach, e.g. a scene run on its own).</summary>
+	public static TutorialStep Step => GameSession.Coach?.TutorialStep ?? TutorialStep.Done;
+
+	public static bool IsActive => Step != TutorialStep.Done;
+
+	/// <summary>Moves the tour to <paramref name="step"/> and saves, so it picks up in the same place after a reload.</summary>
+	public static void Advance(TutorialStep step)
+	{
+		if (GameSession.Coach is not { } coach || coach.TutorialStep == step)
+			return;
+		coach.TutorialStep = step;
+		GameSession.AutoSave();
+	}
+
+	/// <summary>Ends the tour (finished or skipped).</summary>
+	public static void Finish() => Advance(TutorialStep.Done);
+
+	private static string CoachName => GameSession.Coach?.AddressedAs ?? "Coach";
+
+	// ---------------------------------------------------------------------
+	// Lines
+	// ---------------------------------------------------------------------
+
+	public static string OpenRosterText =>
+		"Alright Coach, this is the main screen. Here, you'll find links to everything you need to be successful " +
+		"in this league. First thing's first, let's go meet the team.";
+
+	public static string ViewPlayerText =>
+		"Here's the whole roster: positions, ages, contracts and each player's overall rating (OVR). " +
+		"Want the full scouting report on someone? Click any player's name.";
+
+	public static string LeaveRosterText =>
+		"This is where you'll find a player's full detailed stats. Once you're finished having a look around, " +
+		"head back to the main menu.";
+
+	public static string OpenStrategyText =>
+		"Now for the fun part: the game plan. Click Game Strategy.";
+
+	public static string RotationText =>
+		"On the left is your team rotation: how many minutes each player gets. To start a game, you'll have to allocate " +
+		"exactly 240 minutes between your players. You may be tempted to give your best players the maximum number of " +
+		"minutes, but be careful. Players' injury risk increases the more time they play.";
+
+	public static string AutoAssignText =>
+		"A very useful tool on this page is... me! If you click the \"Auto-assign\" button, I'll set the rotation " +
+		"as I see fit, so you don't have to worry about it.";
+
+	public static string StrategiesText =>
+		"On the right are your offensive and defensive strategies. The ★ marks the one that best fits your roster, " +
+		"and the matchup line shows how it stacks up against your next opponent. Pick well and you'll steal a few points " +
+		"every night. Pick badly and... I'll let you know.";
+
+	public static string StrategyDoneText =>
+		"That's everything you need for game night. Head Back to the main screen and let's play your first game!";
+
+	public static string PlayFirstGameText =>
+		$"Rotation's set, game plan's ready. Let's play some basketball, {CoachName}! Click Simulate Game.";
+
+	public static string WrapUpText =>
+		"And that's your first game in the books! You know the basics now: check your roster, set your rotation " +
+		"and strategy, and play. I'll pop in from time to time to explain new things as they come up. Good luck out there, " +
+		$"{CoachName}!";
+}

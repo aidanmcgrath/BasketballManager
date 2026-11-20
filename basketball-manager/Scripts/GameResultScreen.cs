@@ -40,6 +40,14 @@ public partial class GameResultScreen : BaseScreen
 		}
 
 		Build(Game, Injuries ?? new InjuryReport());
+
+		// The first game of Coach Johnson's tour: he wraps up.
+		if (Tutorial.Step is TutorialStep.PlayFirstGame or TutorialStep.WrapUp)
+		{
+			Tutorial.Advance(TutorialStep.WrapUp);
+			CoachTip.Show(this, TipCorner.BottomLeft, 480, Tutorial.Confident, Tutorial.WrapUpText,
+				"Got It", () => { Tutorial.Finish(); CoachTip.Clear(this); });
+		}
 	}
 
 	private void Build(Game game, InjuryReport injuries)

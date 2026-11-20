@@ -61,6 +61,62 @@ public partial class RosterScreen : BaseScreen
 		SetUpHeader();
 		BuildColumnHeaders();
 		BuildPlayerRows();
+
+		if (Tutorial.Step == TutorialStep.OpenRoster)
+			Tutorial.Advance(TutorialStep.ViewPlayer);
+		// (The "full detailed stats" line only shows while a player card is open.)
+		if (Tutorial.Step == TutorialStep.ViewPlayer)
+			ShowTutorialTip();
+	}
+
+	// Tour tip size on this screen. It sits on the right; during the tour the player card opens on the left beside it.
+	private const int TipWidth = 560;
+	private const int TipFont = 17;
+	private static readonly Vector2 TipImage = new(130, 160);
+
+	/// <summary>Coach Johnson's tour: click a player, then head back.</summary>
+	private void ShowTutorialTip()
+	{
+		switch (Tutorial.Step)
+		{
+			case TutorialStep.ViewPlayer:
+				CoachTip.Show(this, TipCorner.BottomRight, TipWidth, Tutorial.Welcome, Tutorial.ViewPlayerText,
+					fontSize: TipFont, imageSize: TipImage);
+				break;
+			case TutorialStep.LeaveRoster:
+				CoachTip.Show(this, TipCorner.BottomRight, TipWidth, Tutorial.Shrug, Tutorial.LeaveRosterText,
+					fontSize: TipFont, imageSize: TipImage);
+				break;
+		}
+	}
+
+	/// <summary>Opens a player's ratings card (and, during the tour, moves it along).</summary>
+	private void OpenPlayerCard(Player player)
+	{
+		bool touring = Tutorial.Step is TutorialStep.ViewPlayer or TutorialStep.LeaveRoster;
+		var popup = PlayerStatsPopup.Show(this, player, _team);
+		if (!touring)
+			return;
+
+		// Keep the card clear of Coach Johnson's tip: move it to the left edge once it has been sized and centered.
+		Callable.From(() => Callable.From(() =>
+		{
+			if (IsInstanceValid(popup) && popup.Visible)
+				popup.Position = new Vector2I(20, popup.Position.Y);
+		}).CallDeferred()).CallDeferred();
+
+		if (Tutorial.Step == TutorialStep.ViewPlayer)
+		{
+			Tutorial.Advance(TutorialStep.LeaveRoster);
+			ShowTutorialTip();
+		}
+
+		// His explanation goes with the card: closing it clears his box (the user heads back when they're ready).
+		popup.PopupHide += () =>
+		{
+			if (IsInstanceValid(this) && Tutorial.Step == TutorialStep.LeaveRoster)
+				CoachTip.Clear(this);
+		};
 	}
 
 	private void SetUpHeader()
@@ -246,7 +302,7 @@ public partial class RosterScreen : BaseScreen
 		link.AddThemeColorOverride("font_hover_color", UiTheme.Accent);
 		link.AddThemeColorOverride("font_focus_color", UiTheme.Accent);
 		link.AddThemeColorOverride("font_pressed_color", UiTheme.Accent);
-		link.Pressed += () => PlayerStatsPopup.Show(this, player, _team);
+		link.Pressed += () => OpenPlayerCard(player);
 		return link;
 	}
 
