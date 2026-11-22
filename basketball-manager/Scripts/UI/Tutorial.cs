@@ -1,7 +1,7 @@
 /// <summary>
-/// Coach Johnson's first-game tour: after the welcome conversation, he walks the user through the Roster
-/// (and a player's full ratings card), the Game Strategy screen (rotation, then strategies), and their
-/// first game, then lets them know he'll pop in when new things come up.
+/// Coach Johnson's first-game tour: after the welcome conversation, he walks the user into My Team, through the
+/// Roster (and a player's full ratings card) and the Game Strategy screen (rotation, then strategies), back to
+/// the hub for their first game, then lets them know he'll pop in when new things come up.
 ///
 /// Progress is saved on the coach (<see cref="Coach.TutorialStep"/>). Each screen in the tour asks for the
 /// current step and shows the matching <see cref="CoachTip"/>; the lines and pictures live here.
@@ -42,6 +42,16 @@ public static class Tutorial
 		"Alright Coach, this is the main screen. Here, you'll find links to everything you need to be successful " +
 		"in this league. First thing's first, let's go meet the team.";
 
+	public static string MyTeamRosterText =>
+		"This is My Team: your roster, your game plan, and down the road, trades and free agency. " +
+		"Let's start by meeting the guys. Click Roster.";
+
+	public static string OpenStrategyHubText =>
+		"Now for the fun part: the game plan. Head into My Team.";
+
+	public static string BackToHubText =>
+		"Game plan's set. Head back to the main screen and let's play your first game!";
+
 	public static string ViewPlayerText =>
 		"Here's the whole roster: positions, ages, contracts and each player's overall rating (OVR). " +
 		"Want the full scouting report on someone? Click any player's name.";
@@ -68,7 +78,7 @@ public static class Tutorial
 		"every night. Pick badly and... I'll let you know.";
 
 	public static string StrategyDoneText =>
-		"That's everything you need for game night. Head Back to the main screen and let's play your first game!";
+		"That's everything you need for game night. Hit Back and let's get your first game going!";
 
 	public static string PlayFirstGameText =>
 		$"Rotation's set, game plan's ready. Let's play some basketball, {CoachName}! Click Simulate Game.";

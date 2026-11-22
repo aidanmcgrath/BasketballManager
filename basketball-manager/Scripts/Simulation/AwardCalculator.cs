@@ -65,21 +65,85 @@ public static class AwardCalculator
 	}
 
 	/// <summary>
+	/// Everything the award formulas need about the season so far: each player's line, team records, and how
+	/// stingy each defense has been. Works mid-season too (eligibility scales with games played so far).
+	/// </summary>
+	private sealed class SeasonContext
+	{
+		public required Season Season { get; init; }
+		public required List<Candidate> Candidates { get; init; }
+		public required Dictionary<Team, TeamRecord> Records { get; init; }
+		public required Dictionary<Team, double> PointsAllowed { get; init; }
+		public required double LeagueAllowed { get; init; }
+		public required Dictionary<Team, int> DefenseRank { get; init; }
+
+		public static SeasonContext Build(League league)
+		{
+			var season = league.Season;
+			var records = league.Teams.ToDictionary(t => t, season.RecordFor);
+			var pointsAllowed = league.Teams.ToDictionary(t => t,
+				t => records[t].GamesPlayed == 0 ? 0 : (double)records[t].PointsAgainst / records[t].GamesPlayed);
+			return new SeasonContext
+			{
+				Season = season,
+				Candidates = BuildCandidates(season),
+				Records = records,
+				PointsAllowed = pointsAllowed,
+				LeagueAllowed = pointsAllowed.Values.DefaultIfEmpty(0).Average(),
+				DefenseRank = pointsAllowed.OrderBy(kv => kv.Value).Select((kv, i) => (kv.Key, i + 1)).ToDictionary(x => x.Key, x => x.Item2),
+			};
+		}
+
+		/// <summary>
+		/// Players who've played enough of their team's games so far (loosened if, oddly, nobody qualifies).
+		/// At season's end that's the share of the full schedule.
+		/// </summary>
+		public List<Candidate> Qualified(IEnumerable<Candidate> pool, double share)
+		{
+			var list = pool.ToList();
+			var qualified = list.Where(c => c.Games >= share * Records[c.Team].GamesPlayed).ToList();
+			return qualified.Count > 0 ? qualified : list;
+		}
+
+		/// <summary>The MVP formula; it also ranks players for the All-NBA teams.</summary>
+		public double MvpScore(Candidate c) => c.Impact * (0.55 + 0.9 * Records[c.Team].WinPct);
+
+		/// <summary>Qualified candidates for a player award, best first.</summary>
+		public List<Candidate> Ranked(AwardType type) => type switch
+		{
+			AwardType.MostValuablePlayer => Qualified(Candidates, MinGamesShare).OrderByDescending(MvpScore).ToList(),
+			AwardType.DefensivePlayerOfTheYear => Qualified(Candidates.Where(c => c.MinutesPerGame >= DefenseMinMinutes), MinGamesShare)
+				.OrderByDescending(c => (DefenseRating(c.Player) - 70) * 0.35 * (c.MinutesPerGame / 34)
+					+ 2.5 * c.Stats.StealsPerGame
+					+ 2.0 * c.Stats.BlocksPerGame
+					+ 0.25 * c.PerGame(c.Stats.DefensiveRebounds)
+					+ 0.25 * (LeagueAllowed - PointsAllowed[c.Team]))
+				.ToList(),
+			AwardType.RookieOfTheYear => Qualified(Candidates.Where(c => c.Player.YearsOfExperience == 0), RookieMinGamesShare)
+				.OrderByDescending(c => c.Impact * (0.9 + 0.2 * Records[c.Team].WinPct)).ToList(),
+			// Came off the bench in more games than he started.
+			AwardType.SixthManOfTheYear => Qualified(Candidates.Where(c => c.Starts * 2 < c.Games), MinGamesShare)
+				.OrderByDescending(c => c.Impact).ToList(),
+			_ => new List<Candidate>(),
+		};
+	}
+
+	/// <summary>
 	/// Works out every award for the season that just finished (in presentation order), adds each one to the
 	/// winner's career count, and notes the coach XP the user earns.
 	/// </summary>
 	public static List<AwardResult> Calculate(League league, Team? userTeam)
 	{
 		var season = league.Season;
-		var candidates = BuildCandidates(season);
-		int gamesPerTeam = ScheduleGenerator.GamesPerTeam;
-		var records = league.Teams.ToDictionary(t => t, season.RecordFor);
+		var context = SeasonContext.Build(league);
+		var records = context.Records;
+		var pointsAllowed = context.PointsAllowed;
+		var defenseRank = context.DefenseRank;
 
 		var results = new List<AwardResult>();
-		void AddPlayerAward(AwardType type, IEnumerable<Candidate> pool, Func<Candidate, double> score,
-			Func<Candidate, List<AwardStat>> stats, Func<Candidate, string> note)
+		void AddPlayerAward(AwardType type, Func<Candidate, List<AwardStat>> stats, Func<Candidate, string> note)
 		{
-			var ranked = pool.OrderByDescending(score).ToList();
+			var ranked = context.Ranked(type);
 			if (ranked.Count == 0)
 				return;
 			var winner = ranked[0];
@@ -99,36 +163,13 @@ public static class AwardCalculator
 			});
 		}
 
-		// Eligibility: enough games, loosened if (oddly) nobody qualifies.
-		List<Candidate> Qualified(IEnumerable<Candidate> pool, double share)
-		{
-			var list = pool.ToList();
-			var qualified = list.Where(c => c.Games >= share * gamesPerTeam).ToList();
-			return qualified.Count > 0 ? qualified : list;
-		}
-
-		// The MVP formula also ranks players for the All-NBA teams.
-		double MvpScore(Candidate c) => c.Impact * (0.55 + 0.9 * records[c.Team].WinPct);
-
 		// --- MVP ---
 		AddPlayerAward(AwardType.MostValuablePlayer,
-			Qualified(candidates, MinGamesShare),
-			MvpScore,
 			c => ScoringLine(c, records[c.Team]),
 			c => $"Led the {c.Team.Name} to a {records[c.Team].Display} record ({ConferenceFinish(season, c.Team)})");
 
 		// --- Defensive Player of the Year ---
-		var pointsAllowed = league.Teams.ToDictionary(t => t,
-			t => records[t].GamesPlayed == 0 ? 0 : (double)records[t].PointsAgainst / records[t].GamesPlayed);
-		double leagueAllowed = pointsAllowed.Values.Average();
-		var defenseRank = pointsAllowed.OrderBy(kv => kv.Value).Select((kv, i) => (kv.Key, i + 1)).ToDictionary(x => x.Key, x => x.Item2);
 		AddPlayerAward(AwardType.DefensivePlayerOfTheYear,
-			Qualified(candidates.Where(c => c.MinutesPerGame >= DefenseMinMinutes), MinGamesShare),
-			c => (DefenseRating(c.Player) - 70) * 0.35 * (c.MinutesPerGame / 34)
-				+ 2.5 * c.Stats.StealsPerGame
-				+ 2.0 * c.Stats.BlocksPerGame
-				+ 0.25 * c.PerGame(c.Stats.DefensiveRebounds)
-				+ 0.25 * (leagueAllowed - pointsAllowed[c.Team]),
 			c => new List<AwardStat>
 			{
 				new("SPG", One(c.Stats.StealsPerGame)),
@@ -143,15 +184,11 @@ public static class AwardCalculator
 
 		// --- Rookie of the Year ---
 		AddPlayerAward(AwardType.RookieOfTheYear,
-			Qualified(candidates.Where(c => c.Player.YearsOfExperience == 0), RookieMinGamesShare),
-			c => c.Impact * (0.9 + 0.2 * records[c.Team].WinPct),
 			c => ScoringLine(c, records[c.Team]),
 			c => $"Age {c.Player.Age}, in his first NBA season with the {c.Team.Name}");
 
-		// --- Sixth Man of the Year: came off the bench in more games than he started ---
+		// --- Sixth Man of the Year ---
 		AddPlayerAward(AwardType.SixthManOfTheYear,
-			Qualified(candidates.Where(c => c.Starts * 2 < c.Games), MinGamesShare),
-			c => c.Impact,
 			c =>
 			{
 				var line = ScoringLine(c, records[c.Team]);
@@ -161,7 +198,7 @@ public static class AwardCalculator
 			c => $"Came off the bench in {c.Games - c.Starts} of his {c.Games} games for the {c.Team.Name}");
 
 		// --- All-NBA teams (Second Team shown first, building up to the First Team) ---
-		var (firstTeam, secondTeam) = PickAllNbaTeams(Qualified(candidates, MinGamesShare), MvpScore);
+		var (firstTeam, secondTeam) = PickAllNbaTeams(context.Qualified(context.Candidates, MinGamesShare), context.MvpScore);
 		results.Add(AllNbaAward(AwardType.AllNbaSecondTeam, secondTeam, records, userTeam, AllNbaSecondTeamXp));
 		results.Add(AllNbaAward(AwardType.AllNbaFirstTeam, firstTeam, records, userTeam, AllNbaFirstTeamXp));
 
@@ -270,30 +307,14 @@ public static class AwardCalculator
 	/// </summary>
 	private static AwardResult? CoachOfTheYear(League league, Season season, Dictionary<Team, TeamRecord> records, Team? userTeam)
 	{
-		var teams = league.Teams.Where(t => t.HeadCoach is not null && records[t].GamesPlayed > 0).ToList();
-		if (teams.Count < 2)
+		var ranked = RankCoaches(league, records);
+		if (ranked.Count == 0)
 			return null;
 
-		// Talent = the rotation's minutes-weighted overall (what the game simulation runs on), so a team built
-		// around one superstar is expected to win like one.
-		var talent = teams.ToDictionary(t => t, RotationStrength);
-		double meanTalent = talent.Values.Average();
-		double meanWins = teams.Average(t => (double)records[t].Wins);
-		double covariance = teams.Sum(t => (talent[t] - meanTalent) * (records[t].Wins - meanWins));
-		double variance = teams.Sum(t => Math.Pow(talent[t] - meanTalent, 2));
-		double slope = variance == 0 ? 0 : covariance / variance;
-		double Expected(Team t) => meanWins + slope * (talent[t] - meanTalent);
-
-		double gamesPerTeam = ScheduleGenerator.GamesPerTeam;
-		var ranked = teams
-			.OrderByDescending(t => records[t].WinPct > 0.5 ? 1 : 0)
-			.ThenByDescending(t => records[t].Wins - Expected(t) + 0.2 * (records[t].Wins - gamesPerTeam / 2))
-			.ToList();
-
-		var team = ranked[0];
+		var (team, expectedWins) = ranked[0];
 		var coach = team.HeadCoach!;
 		var record = records[team];
-		int expected = (int)Math.Round(Math.Clamp(Expected(team), 0, gamesPerTeam));
+		int expected = (int)Math.Round(expectedWins);
 		int overallRank = league.Teams.OrderByDescending(t => t.Overall).ToList().IndexOf(team) + 1;
 		bool isUsers = team == userTeam;
 		int beat = record.Wins - expected;
@@ -319,9 +340,100 @@ public static class AwardCalculator
 				new("Point Diff", record.PointDifferentialPerGame.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture)),
 				new("Team OVR", $"{team.Overall} ({Ordinal(overallRank)})"),
 			},
-			Finalists = ranked.Skip(1).Take(FinalistCount).Select(t => $"{t.HeadCoach!.FullName} ({t.Abbreviation})").ToList(),
+			Finalists = ranked.Skip(1).Take(FinalistCount).Select(r => $"{r.Team.HeadCoach!.FullName} ({r.Team.Abbreviation})").ToList(),
 			XpEarned = isUsers ? CoachOfTheYearXp : 0,
 		};
+	}
+
+	/// <summary>
+	/// Coaches ranked for Coach of the Year, with each team's expected wins for the games it has played.
+	/// Win % is fitted against rotation strength across the league (least squares); the coach whose team beat its
+	/// expected win % by the most (plus a little for winning a lot) ranks first. Winning teams rank ahead of the rest.
+	/// </summary>
+	private static List<(Team Team, double ExpectedWins)> RankCoaches(League league, Dictionary<Team, TeamRecord> records)
+	{
+		var teams = league.Teams.Where(t => t.HeadCoach is not null && records[t].GamesPlayed > 0).ToList();
+		if (teams.Count < 2)
+			return new();
+
+		// Talent = the rotation's minutes-weighted overall (what the game simulation runs on), so a team built
+		// around one superstar is expected to win like one.
+		var talent = teams.ToDictionary(t => t, RotationStrength);
+		double meanTalent = talent.Values.Average();
+		double meanPct = teams.Average(t => records[t].WinPct);
+		double covariance = teams.Sum(t => (talent[t] - meanTalent) * (records[t].WinPct - meanPct));
+		double variance = teams.Sum(t => Math.Pow(talent[t] - meanTalent, 2));
+		double slope = variance == 0 ? 0 : covariance / variance;
+		double ExpectedPct(Team t) => Math.Clamp(meanPct + slope * (talent[t] - meanTalent), 0, 1);
+
+		// Scored per full season (82 games), so a coach's edge means the same early and late in the year.
+		double season = ScheduleGenerator.GamesPerTeam;
+		return teams
+			.OrderByDescending(t => records[t].WinPct > 0.5 ? 1 : 0)
+			.ThenByDescending(t => season * (records[t].WinPct - ExpectedPct(t)) + 0.2 * season * (records[t].WinPct - 0.5))
+			.Select(t => (t, ExpectedPct(t) * records[t].GamesPlayed))
+			.ToList();
+	}
+
+	// ---------------------------------------------------------------------
+	// Awards race (live standings during the season)
+	// ---------------------------------------------------------------------
+
+	/// <summary>
+	/// The current leaders for each single-winner award (MVP, DPOY, ROY, 6MOY, COY), best first, using the same
+	/// formulas as the real awards but nothing is recorded. Eligibility follows games played so far.
+	/// </summary>
+	public static List<AwardRace> Race(League league, Team? userTeam, int count = 5)
+	{
+		var context = SeasonContext.Build(league);
+		var records = context.Records;
+		var races = new List<AwardRace>();
+
+		AwardRaceEntry PlayerEntry(Candidate c, string detail) => new()
+		{
+			Name = c.Player.FullName,
+			TeamAbbreviation = c.Team.Abbreviation,
+			Detail = detail,
+			IsUsers = c.Team == userTeam,
+		};
+		string Scoring(Candidate c) =>
+			$"{One(c.Stats.PointsPerGame)} PTS  ·  {One(c.Stats.ReboundsPerGame)} REB  ·  {One(c.Stats.AssistsPerGame)} AST";
+
+		var details = new Dictionary<AwardType, Func<Candidate, string>>
+		{
+			[AwardType.MostValuablePlayer] = c => $"{Scoring(c)}  ·  {records[c.Team].Display}",
+			[AwardType.DefensivePlayerOfTheYear] = c =>
+				$"{One(c.Stats.StealsPerGame)} STL  ·  {One(c.Stats.BlocksPerGame)} BLK  ·  {One(c.PerGame(c.Stats.DefensiveRebounds))} DREB  ·  " +
+				$"Def. {Ordinal(context.DefenseRank[c.Team])}",
+			[AwardType.RookieOfTheYear] = c => $"{Scoring(c)}  ·  {c.Games} GP",
+			[AwardType.SixthManOfTheYear] = c => $"{Scoring(c)}  ·  {c.Starts} GS / {c.Games} GP",
+		};
+		foreach (var (type, detail) in details)
+		{
+			races.Add(new AwardRace
+			{
+				Type = type,
+				Leaders = context.Ranked(type).Take(count).Select(c => PlayerEntry(c, detail(c))).ToList(),
+			});
+		}
+
+		races.Add(new AwardRace
+		{
+			Type = AwardType.CoachOfTheYear,
+			Leaders = RankCoaches(league, records).Take(count).Select(r =>
+			{
+				var record = records[r.Team];
+				int beat = (int)Math.Round(record.Wins - r.ExpectedWins);
+				return new AwardRaceEntry
+				{
+					Name = r.Team.HeadCoach!.FullName,
+					TeamAbbreviation = r.Team.Abbreviation,
+					Detail = $"{record.Display}  ·  {(beat >= 0 ? "+" : "")}{beat} wins vs projection",
+					IsUsers = r.Team == userTeam,
+				};
+			}).ToList(),
+		});
+		return races;
 	}
 
 	/// <summary>

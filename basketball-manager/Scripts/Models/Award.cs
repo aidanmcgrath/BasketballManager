@@ -43,6 +43,25 @@ public static class AwardTypeExtensions
 	public static bool IsTeamAward(this AwardType type) => type is AwardType.AllNbaFirstTeam or AwardType.AllNbaSecondTeam;
 }
 
+/// <summary>One contender in an awards race: name, team and a one-line summary of their case.</summary>
+public class AwardRaceEntry
+{
+	public string Name { get; set; } = "";
+	public string TeamAbbreviation { get; set; } = "";
+
+	/// <summary>e.g. "31.2 PTS · 5.1 REB · 9.8 AST · 42-15".</summary>
+	public string Detail { get; set; } = "";
+
+	public bool IsUsers { get; set; }
+}
+
+/// <summary>The current leaders for one award, best first.</summary>
+public class AwardRace
+{
+	public AwardType Type { get; set; }
+	public List<AwardRaceEntry> Leaders { get; set; } = new();
+}
+
 /// <summary>One player on an All-NBA team.</summary>
 public class AwardTeamMember
 {

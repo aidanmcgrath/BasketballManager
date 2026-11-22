@@ -18,6 +18,9 @@ public partial class ScheduleScreen : BaseScreen
 
 	private const float SwatchSize = 14f;
 
+	/// <summary>Screen the Back button returns to. Set before opening; resets to the hub afterwards.</summary>
+	public static string ReturnTo { get; set; } = "MainHub";
+
 	private Team _team = null!;
 	private Season _season = null!;
 	private List<Game> _teamGames = null!;
@@ -52,7 +55,12 @@ public partial class ScheduleScreen : BaseScreen
 		subtitle.Text = $"{_season.DisplayName} Regular Season";
 		subtitle.AddThemeColorOverride("font_color", textColor);
 
-		GetNode<Button>("%BackButton").Pressed += () => ChangeScreen("MainHub");
+		GetNode<Button>("%BackButton").Pressed += () =>
+		{
+			string target = ReturnTo;
+			ReturnTo = "MainHub";
+			ChangeScreen(target);
+		};
 	}
 
 	/// <summary>One toggle button per month of the season. Opens on the month of the next game.</summary>

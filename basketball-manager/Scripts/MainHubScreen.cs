@@ -31,10 +31,10 @@ public partial class MainHubScreen : BaseScreen
 
 		Refresh();
 
-		GetNode<Button>("%ScheduleButton").Pressed += () => ChangeScreen("ScheduleScreen");
-		GetNode<Button>("%GameStrategyButton").Pressed += () => ChangeScreen("GameStrategyScreen");
-		GetNode<Button>("%ViewRosterButton").Pressed += () => ChangeScreen("RosterScreen");
-		GetNode<Button>("%StandingsButton").Pressed += () => ChangeScreen("StandingsScreen");
+		// Each opens a page of links: My Team (roster, game strategy), League (schedule, standings, awards race),
+		// Coach's Office (perks).
+		GetNode<Button>("%MyTeamButton").Pressed += () => ChangeScreen("MyTeamScreen");
+		GetNode<Button>("%LeagueButton").Pressed += () => ChangeScreen("LeagueScreen");
 		GetNode<Button>("%CoachButton").Pressed += () => ChangeScreen("CoachOfficeScreen");
 		AddMainMenuButton();
 	}
@@ -134,13 +134,13 @@ public partial class MainHubScreen : BaseScreen
 				card.Visible = false;
 				CoachTip.Show(this, TipCorner.Center, bigWidth, Tutorial.HandInPocket, Tutorial.OpenRosterText,
 						allowSkip: true, onSkip: Refresh, fontSize: bigFont, imageSize: bigImage)
-					.Highlight(GetNode<Button>("%ViewRosterButton"));
+					.Highlight(GetNode<Button>("%MyTeamButton"));
 				break;
 			case TutorialStep.OpenStrategy or TutorialStep.Rotation or TutorialStep.Strategies:
 				card.Visible = false;
-				CoachTip.Show(this, TipCorner.Center, bigWidth, Tutorial.Confident, Tutorial.OpenStrategyText,
+				CoachTip.Show(this, TipCorner.Center, bigWidth, Tutorial.Confident, Tutorial.OpenStrategyHubText,
 						fontSize: bigFont, imageSize: bigImage)
-					.Highlight(GetNode<Button>("%GameStrategyButton"));
+					.Highlight(GetNode<Button>("%MyTeamButton"));
 				break;
 			case TutorialStep.PlayFirstGame:
 				CoachTip.Show(this, TipCorner.MiddleRight, width, Tutorial.Welcome, Tutorial.PlayFirstGameText)
@@ -236,9 +236,9 @@ public partial class MainHubScreen : BaseScreen
 		// "Rockets vs Lakers" at home, "Rockets @ Lakers" on the road.
 		var matchup = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
 		matchup.AddThemeConstantOverride("separation", 20);
-		matchup.AddChild(CreateTeamBlock(_team));
+		matchup.AddChild(CreateTeamBlock(_team, showDetails: true));
 		matchup.AddChild(UiTheme.CreateLabel(isHome ? "vs" : "@", 30, UiTheme.MutedText, HorizontalAlignment.Center));
-		matchup.AddChild(CreateTeamBlock(opponent));
+		matchup.AddChild(CreateTeamBlock(opponent, showDetails: true));
 		content.AddChild(matchup);
 
 		content.AddChild(UiTheme.CreateLabel(
@@ -334,8 +334,11 @@ public partial class MainHubScreen : BaseScreen
 			ShowLevelUp();
 	}
 
-	/// <summary>A block in the team's colors showing city and team name.</summary>
-	private static Control CreateTeamBlock(Team team)
+	/// <summary>
+	/// A block in the team's colors showing city and team name. With <paramref name="showDetails"/>, also the
+	/// team's overall and regular-season record (e.g. "84 OVR · 12-5").
+	/// </summary>
+	private Control CreateTeamBlock(Team team, bool showDetails = false)
 	{
 		var textColor = team.Colors.TextOnPrimary;
 
@@ -347,6 +350,11 @@ public partial class MainHubScreen : BaseScreen
 		text.AddThemeConstantOverride("separation", 0);
 		text.AddChild(UiTheme.CreateLabel(team.City, 16, textColor with { A = 0.85f }, HorizontalAlignment.Center));
 		text.AddChild(UiTheme.CreateLabel(team.Name, 26, textColor, HorizontalAlignment.Center));
+		if (showDetails)
+		{
+			text.AddChild(UiTheme.CreateLabel($"{team.Overall} OVR  ·  {_season.RecordFor(team).Display}",
+				17, textColor with { A = 0.9f }, HorizontalAlignment.Center));
+		}
 		block.AddChild(text);
 
 		return block;

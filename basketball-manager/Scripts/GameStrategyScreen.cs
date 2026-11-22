@@ -28,6 +28,10 @@ public partial class GameStrategyScreen : BaseScreen
 	private Button _backButton = null!;
 
 	private Season _season = null!;
+
+	/// <summary>Screen the Back button returns to (My Team when opened from there). Resets to the hub afterwards.</summary>
+	public static string ReturnTo { get; set; } = "MainHub";
+
 	private StrategyPanel<OffensiveStrategy>? _offensePanel;
 	private StrategyPanel<DefensiveStrategy>? _defensePanel;
 
@@ -110,7 +114,11 @@ public partial class GameStrategyScreen : BaseScreen
 		{
 			// The button is disabled while minutes are off, but double-check before leaving.
 			if (IsMinutesValid())
-				ChangeScreen("MainHub");
+			{
+				string target = ReturnTo;
+				ReturnTo = "MainHub";
+				ChangeScreen(target);
+			}
 		};
 	}
 

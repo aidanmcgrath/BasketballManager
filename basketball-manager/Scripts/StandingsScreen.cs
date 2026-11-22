@@ -12,6 +12,9 @@ public partial class StandingsScreen : BaseScreen
 	private const int PctWidth = 60;
 	private const int BehindWidth = 50;
 
+	/// <summary>Screen the Back button returns to. Set before opening; resets to the hub afterwards.</summary>
+	public static string ReturnTo { get; set; } = "MainHub";
+
 	private Team _team = null!;
 
 	public override void _Ready()
@@ -26,7 +29,12 @@ public partial class StandingsScreen : BaseScreen
 		var title = GetNode<Label>("%TitleLabel");
 		title.Text = $"{season.DisplayName} Standings";
 		title.AddThemeColorOverride("font_color", _team.Colors.TextOnPrimary);
-		GetNode<Button>("%BackButton").Pressed += () => ChangeScreen("MainHub");
+		GetNode<Button>("%BackButton").Pressed += () =>
+		{
+			string target = ReturnTo;
+			ReturnTo = "MainHub";
+			ChangeScreen(target);
+		};
 
 		var conferences = GetNode<HBoxContainer>("%Conferences");
 		conferences.AddChild(BuildConference(season, Conference.Western));
