@@ -77,6 +77,5 @@ public partial class WelcomeScreen : BaseScreen
 		ChangeScreen("SaveFilesScreen");
 	}
 
-	// TODO: Navigate to SettingsScreen once options are implemented.
-	private void OnOptionsPressed() => GD.Print("Options: not implemented yet");
+	private void OnOptionsPressed() => ChangeScreen("SettingsScreen");
 }

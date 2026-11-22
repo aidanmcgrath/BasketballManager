@@ -20,8 +20,42 @@ public partial class AudioManager : Node
 	private const string ButtonClickPath = "res://Scripts/Assets/Audio/SFX/ButtonClick1.wav";
 	private const string MusicFolder = "res://Scripts/Assets/Audio/Music";
 
-	/// <summary>Music sits under the game's sound effects.</summary>
+	/// <summary>Loudness at 100% volume: music sits under the game's sound effects.</summary>
 	private const float MusicVolumeDb = -8f;
+	private const float SfxVolumeDb = 0f;
+
+	/// <summary>Where the volume settings are kept (shared by every save slot).</summary>
+	private const string SettingsPath = "user://settings.cfg";
+
+	/// <summary>The running sound manager (an autoload), or null before it has started.</summary>
+	public static AudioManager? Instance { get; private set; }
+
+	private int _musicVolume = 100;
+	private int _sfxVolume = 100;
+
+	/// <summary>Music volume, 0 (off) to 100 (full). Saved as soon as it changes.</summary>
+	public int MusicVolume
+	{
+		get => _musicVolume;
+		set
+		{
+			_musicVolume = Math.Clamp(value, 0, 100);
+			ApplyVolumes();
+			SaveSettings();
+		}
+	}
+
+	/// <summary>Sound effects volume (button clicks and future effects), 0 (off) to 100 (full). Saved as soon as it changes.</summary>
+	public int SfxVolume
+	{
+		get => _sfxVolume;
+		set
+		{
+			_sfxVolume = Math.Clamp(value, 0, 100);
+			ApplyVolumes();
+			SaveSettings();
+		}
+	}
 
 	/// <summary>How many clicks can overlap (quick double-clicks don't cut each other off).</summary>
 	private const int ClickPolyphony = 4;
@@ -39,8 +73,10 @@ public partial class AudioManager : Node
 
 	public override void _Ready()
 	{
+		Instance = this;
 		// Keep playing while the game is paused (e.g. clicking buttons on a pause menu).
 		ProcessMode = ProcessModeEnum.Always;
+		LoadSettings();
 
 		_clickPlayer = new AudioStreamPlayer
 		{
@@ -54,9 +90,10 @@ public partial class AudioManager : Node
 		// ...and every button added from now on.
 		GetTree().NodeAdded += OnNodeAdded;
 
-		_musicPlayer = new AudioStreamPlayer { VolumeDb = MusicVolumeDb };
+		_musicPlayer = new AudioStreamPlayer();
 		_musicPlayer.Finished += PlayNextTrack;
 		AddChild(_musicPlayer);
+		ApplyVolumes();
 		_tracks.AddRange(FindTracks());
 		PlayNextTrack();
 	}
@@ -69,8 +106,45 @@ public partial class AudioManager : Node
 	/// <summary>Plays the button click sound.</summary>
 	public void PlayClick()
 	{
-		if (_clickPlayer.Stream is not null)
+		if (_clickPlayer.Stream is not null && _sfxVolume > 0)
 			_clickPlayer.Play();
+	}
+
+	// ---------------------------------------------------------------------
+	// Volume
+	// ---------------------------------------------------------------------
+
+	/// <summary>
+	/// Sets each player's loudness from its 0-100 volume: 100 is the normal level, lower values scale the sound
+	/// down (50 is half as loud as the waveform's amplitude), and 0 is silent.
+	/// </summary>
+	private void ApplyVolumes()
+	{
+		if (_musicPlayer is not null)
+			_musicPlayer.VolumeDb = ToDb(_musicVolume, MusicVolumeDb);
+		if (_clickPlayer is not null)
+			_clickPlayer.VolumeDb = ToDb(_sfxVolume, SfxVolumeDb);
+	}
+
+	private static float ToDb(int volume, float fullDb) =>
+		volume <= 0 ? -80f : fullDb + Mathf.LinearToDb(volume / 100f);
+
+	private void LoadSettings()
+	{
+		var config = new ConfigFile();
+		if (config.Load(SettingsPath) != Error.Ok)
+			return; // first run: both stay at 100
+		_musicVolume = Math.Clamp((int)config.GetValue("audio", "music_volume", 100), 0, 100);
+		_sfxVolume = Math.Clamp((int)config.GetValue("audio", "sfx_volume", 100), 0, 100);
+	}
+
+	private void SaveSettings()
+	{
+		var config = new ConfigFile();
+		config.Load(SettingsPath); // keep any other settings added later
+		config.SetValue("audio", "music_volume", _musicVolume);
+		config.SetValue("audio", "sfx_volume", _sfxVolume);
+		config.Save(SettingsPath);
 	}
 
 	// ---------------------------------------------------------------------
