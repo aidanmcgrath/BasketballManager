@@ -36,6 +36,29 @@ public partial class MainHubScreen : BaseScreen
 		GetNode<Button>("%ViewRosterButton").Pressed += () => ChangeScreen("RosterScreen");
 		GetNode<Button>("%StandingsButton").Pressed += () => ChangeScreen("StandingsScreen");
 		GetNode<Button>("%CoachButton").Pressed += () => ChangeScreen("CoachOfficeScreen");
+		AddMainMenuButton();
+	}
+
+	/// <summary>A "Main Menu" button in the top-left corner: saves the game, then goes back to the title screen.</summary>
+	private void AddMainMenuButton()
+	{
+		var button = new Button
+		{
+			Text = "Main Menu",
+			CustomMinimumSize = new Vector2(140, 40),
+			TooltipText = "Save the game and return to the title screen.",
+		};
+		button.AddThemeFontSizeOverride("font_size", 17);
+		button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+		// Pinned to the top-left, inside the screen's margins.
+		button.SetAnchorsPreset(LayoutPreset.TopLeft);
+		button.Position = new Vector2(32, 24);
+		button.Pressed += () =>
+		{
+			GameSession.AutoSave();
+			ChangeScreen("WelcomeScreen");
+		};
+		AddChild(button);
 	}
 
 	/// <summary>
