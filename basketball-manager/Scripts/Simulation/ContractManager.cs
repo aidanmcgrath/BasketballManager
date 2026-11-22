@@ -50,6 +50,19 @@ public static class ContractManager
 		return Math.Round((decimal)salary, 1, MidpointRounding.AwayFromZero);
 	}
 
+	/// <summary>
+	/// What a free agent asks for during the season: the salary for his overall and age, with no randomness
+	/// (so it's the same each time you look), less the Negotiator perk's discount.
+	/// </summary>
+	public static decimal InSeasonAskingSalary(Player player, int negotiatorLevel = 0)
+	{
+		double salary = PlayerFactory.BaseSalaryForOverall(player.Overall)
+			* AgeSalaryFactor(player.Age)
+			* (1 - CoachPerks.NegotiatorMinimumDiscount(negotiatorLevel));
+		salary = Math.Clamp(salary, (double)ContractNegotiation.MinSalary, (double)ContractNegotiation.MaxSalary);
+		return Math.Round((decimal)salary, 1, MidpointRounding.AwayFromZero);
+	}
+
 	/// <summary>Free agents ask for this much more than they would from their own team.</summary>
 	public const double FreeAgentMarkup = 1.12;
 

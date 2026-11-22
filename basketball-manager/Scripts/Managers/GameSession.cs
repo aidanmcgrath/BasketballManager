@@ -128,6 +128,32 @@ public static class GameSession
 		ClearRecentXp();
 		EnsurePlayoffsStarted();
 		EnsureOffseasonStepStarted();
+		// Saves from before in-season free agency have an empty pool during the season.
+		if (RosterMoves.InSeasonSigningOpen(League))
+			RosterMoves.TopUpFreeAgentPool(League, Random.Shared);
+	}
+
+	private static int NegotiatorLevel => Coach?.PerkLevel(CoachPerk.Negotiator) ?? 0;
+
+	/// <summary>Releases one of the user's players (see <see cref="RosterMoves.Release"/>) and saves.</summary>
+	public static void ReleasePlayer(Player player)
+	{
+		if (League is null || SelectedTeam is null)
+			return;
+		RosterMoves.Release(League, SelectedTeam, player, NegotiatorLevel);
+		AutoSave();
+	}
+
+	/// <summary>What a free agent would sign with the user's team for during the season.</summary>
+	public static (int Years, decimal Salary) InSeasonAsk(Player player) => RosterMoves.InSeasonAsk(player, NegotiatorLevel);
+
+	/// <summary>Signs a free agent to the user's team during the season (see <see cref="RosterMoves.Sign"/>) and saves.</summary>
+	public static void SignFreeAgent(Player player)
+	{
+		if (League is null || SelectedTeam is null)
+			return;
+		RosterMoves.Sign(League, SelectedTeam, player, NegotiatorLevel);
+		AutoSave();
 	}
 
 	/// <summary>Saves the current game to its slot. Does nothing until the game is fully set up.</summary>

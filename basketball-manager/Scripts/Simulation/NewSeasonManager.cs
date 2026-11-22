@@ -45,6 +45,8 @@ public static class NewSeasonManager
 		}
 		foreach (var extra in league.FreeAgents.OrderByDescending(p => p.Overall).Skip(MaxFreeAgents).ToList())
 			league.FreeAgents.Remove(extra);
+		// Fringe young players and fading veterans fill out the pool for in-season signings.
+		RosterMoves.TopUpFreeAgentPool(league, random);
 		foreach (var team in league.Teams.Where(t => t != userTeam))
 		{
 			Lineup.AssignDefaultMinutes(team, openingDay);

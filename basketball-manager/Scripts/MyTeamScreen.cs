@@ -3,8 +3,8 @@ using System.Linq;
 using Godot;
 
 /// <summary>
-/// My Team: everything about the user's own team, reached from the hub. A tile for each screen (Roster and
-/// Game Strategy now; Trades and Free Agency are placeholders until they're built). Screens opened from here
+/// My Team: everything about the user's own team, reached from the hub. A tile for each screen (Roster, Game
+/// Strategy and Free Agency; Trades is a placeholder until it's built). Screens opened from here
 /// come back here. To add a screen, add a tile in <see cref="BuildTiles"/>.
 /// </summary>
 public partial class MyTeamScreen : BaseScreen
@@ -81,10 +81,35 @@ public partial class MyTeamScreen : BaseScreen
 			"Swap players and picks with other teams.",
 			"Coming soon", highlight: false, onPressed: null));
 
-		tiles.AddChild(MenuTile.Create(
-			"Free Agency",
-			"Sign players who aren't on a team.",
-			"Coming soon", highlight: false, onPressed: null));
+		tiles.AddChild(FreeAgencyTile());
+	}
+
+	/// <summary>
+	/// During the season: the in-season free-agent list. In the offseason, free agency is its own step, so the
+	/// tile opens that step's screen while it's on, and is closed the rest of the offseason.
+	/// </summary>
+	private Button FreeAgencyTile()
+	{
+		const string title = "Free Agency";
+		const string description = "Sign players who aren't on a team.";
+		var league = GameSession.League!;
+
+		if (RosterMoves.InSeasonSigningOpen(league))
+		{
+			int available = league.FreeAgents.Count;
+			return MenuTile.Create(title, description,
+				$"{available} available  ·  Roster {_team.Roster.Count} / {FreeAgencyManager.MaxRosterSize}",
+				highlight: false, onPressed: () => ChangeScreen("InSeasonFreeAgencyScreen"));
+		}
+
+		var stage = _season.Offseason!.Stage;
+		if (stage == OffseasonStage.FreeAgency)
+			return MenuTile.Create(title, description, "Offseason free agency is open",
+				highlight: true, onPressed: () => ChangeScreen("FreeAgencyScreen"));
+
+		return MenuTile.Create(title, description,
+			stage < OffseasonStage.FreeAgency ? "Opens at the offseason's Free Agency step" : "Reopens when the new season starts",
+			highlight: false, onPressed: null);
 	}
 
 	/// <summary>Coach Johnson's tour passes through here: Roster first, then Game Strategy, then back to the hub.</summary>

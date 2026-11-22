@@ -39,7 +39,10 @@ public static class LeagueFactory
 		var games = ScheduleGenerator.Generate(teams, FirstSeasonStartYear, random);
 		var season = new Season(FirstSeasonStartYear, games, ScheduleGenerator.OpeningDay(FirstSeasonStartYear));
 
-		return new League(teams, season);
+		var league = new League(teams, season);
+		// Unsigned players available to sign during the season.
+		RosterMoves.TopUpFreeAgentPool(league, random);
+		return league;
 	}
 
 	/// <summary>Creates the 30 NBA teams with their divisions and primary/secondary colors.</summary>

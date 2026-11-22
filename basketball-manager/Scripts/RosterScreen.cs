@@ -25,7 +25,10 @@ public partial class RosterScreen : BaseScreen
 		("RPG", 70),
 		("Salary", 110),
 		("Contract", 100),
+		("", 90), // Release button (not sortable)
 	};
+
+	private const int ReleaseColumn = 8;
 
 	/// <summary>Shown in stat columns for players who haven't played yet this season.</summary>
 	private const string NoStat = "—";
@@ -131,9 +134,8 @@ public partial class RosterScreen : BaseScreen
 		teamName.Text = $"{_team.FullName} Roster";
 		teamName.AddThemeColorOverride("font_color", textColor);
 
-		var payroll = GetNode<Label>("%PayrollLabel");
-		payroll.Text = $"Payroll: ${_team.Payroll.ToString("0.0", CultureInfo.InvariantCulture)}M";
-		payroll.AddThemeColorOverride("font_color", textColor);
+		GetNode<Label>("%PayrollLabel").AddThemeColorOverride("font_color", textColor);
+		SetUpPayroll();
 
 		var backButton = GetNode<Button>("%BackButton");
 		// Back returns to wherever the roster was opened from (the hub, or an offseason screen).
@@ -145,6 +147,11 @@ public partial class RosterScreen : BaseScreen
 		};
 	}
 
+	private void SetUpPayroll() =>
+		GetNode<Label>("%PayrollLabel").Text =
+			$"{_team.Roster.Count} / {FreeAgencyManager.MaxRosterSize} players   ·   " +
+			$"Payroll: ${_team.Payroll.ToString("0.0", CultureInfo.InvariantCulture)}M";
+
 	/// <summary>Clickable column headings. The sorted column is highlighted with a ▲/▼ arrow.</summary>
 	private void BuildColumnHeaders()
 	{
@@ -155,7 +162,9 @@ public partial class RosterScreen : BaseScreen
 		header.AddThemeStyleboxOverride("panel", CreateRowStyle(new Color(0, 0, 0, 0)));
 		header.AddChild(BuildCells(
 			CreateSortButton("Name", NameColumn, HorizontalAlignment.Left),
-			Columns.Select((c, i) => CreateSortButton(c.Header, i, HorizontalAlignment.Center)).ToArray()));
+			Columns.Select((c, i) => i == ReleaseColumn
+				? new Control()
+				: (Control)CreateSortButton(c.Header, i, HorizontalAlignment.Center)).ToArray()));
 		container.AddChild(header);
 	}
 
@@ -283,9 +292,58 @@ public partial class RosterScreen : BaseScreen
 				StatLabel(stats, s => s.AssistsPerGame),
 				StatLabel(stats, s => s.ReboundsPerGame),
 				CellLabel(player.SalaryDisplay),
-				CellLabel(player.ContractDisplay)));
+				CellLabel(player.ContractDisplay),
+				CreateReleaseButton(player)));
 			rows.AddChild(row);
 		}
+	}
+
+	private Button CreateReleaseButton(Player player)
+	{
+		var button = new Button
+		{
+			Text = "Release",
+			SizeFlagsVertical = SizeFlags.ShrinkCenter,
+			MouseDefaultCursorShape = CursorShape.PointingHand,
+		};
+		button.AddThemeFontSizeOverride("font_size", 14);
+		button.AddThemeColorOverride("font_color", UiTheme.Injury);
+		button.AddThemeColorOverride("font_hover_color", Colors.White);
+		button.AddThemeStyleboxOverride("normal", UiTheme.CreateBox(new Color(0, 0, 0, 0), cornerRadius: 4, border: UiTheme.Injury with { A = 0.5f }));
+		button.AddThemeStyleboxOverride("hover", UiTheme.CreateBox(UiTheme.Injury, cornerRadius: 4));
+		button.AddThemeStyleboxOverride("pressed", UiTheme.CreateBox(UiTheme.Injury.Darkened(0.15f), cornerRadius: 4));
+		button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+		button.Pressed += () => OnReleasePressed(player);
+		return button;
+	}
+
+	/// <summary>Asks to confirm, then releases the player (or explains why the roster is too small to).</summary>
+	private void OnReleasePressed(Player player)
+	{
+		if (!RosterMoves.CanRelease(_team))
+		{
+			ConfirmPopup.Show(this, "Roster Too Small",
+				$"You need at least {RosterMoves.MinRosterSize} players. Sign someone first (My Team → Free Agency), " +
+				$"then release {player.FullName}.",
+				confirmText: "OK", cancelText: null);
+			return;
+		}
+
+		string message = $"{player.FullName} will become a free agent, and any team can sign him. " +
+			$"His contract ({player.SalaryDisplay} per year, {player.ContractDisplay.ToLowerInvariant()}) comes off your payroll.";
+		if (player.AssignedMinutes > 0)
+			message += $" He plays {player.AssignedMinutes} minutes a game, so Coach Johnson will redo your rotation.";
+		message += " This can't be undone.";
+
+		ConfirmPopup.Show(this, $"Release {player.FullName}?", message, "Release", "Keep Him", () =>
+		{
+			GameSession.ReleasePlayer(player);
+			Callable.From(() =>
+			{
+				SetUpPayroll();
+				BuildPlayerRows();
+			}).CallDeferred();
+		}, destructive: true);
 	}
 
 	private LinkButton CreateNameLink(Player player)
