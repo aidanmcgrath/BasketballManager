@@ -49,9 +49,6 @@ public static class Tutorial
 	public static string OpenStrategyHubText =>
 		"Now for the fun part: the game plan. Head into My Team.";
 
-	public static string BackToHubText =>
-		"Game plan's set. Head back to the main screen and let's play your first game!";
-
 	public static string ViewPlayerText =>
 		"Here's the whole roster: positions, ages, contracts and each player's overall rating (OVR). " +
 		"Want the full scouting report on someone? Click any player's name.";
@@ -81,7 +78,7 @@ public static class Tutorial
 		"That's everything you need for game night. Hit Back and let's get your first game going!";
 
 	public static string PlayFirstGameText =>
-		$"Rotation's set, game plan's ready. Let's play some basketball, {CoachName}! Click Simulate Game.";
+		$"Click the Simulate Game button. Go get 'em, {CoachName}!";
 
 	public static string WrapUpText =>
 		"And that's your first game in the books! You know the basics now: check your roster, set your rotation " +

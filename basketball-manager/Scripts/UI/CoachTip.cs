@@ -77,11 +77,20 @@ public partial class CoachTip : PanelContainer
 	{
 		if (target is null)
 			return this;
+		_highlights.Add((target, Pulse(target)));
+		return this;
+	}
+
+	/// <summary>
+	/// Makes <paramref name="target"/> glow on and off (the same pulse tips use), with no tip shown. It keeps
+	/// going until the target leaves the screen.
+	/// </summary>
+	public static Tween Pulse(Control target)
+	{
 		var tween = target.CreateTween().SetLoops();
 		tween.TweenProperty(target, "modulate", PulseColor, 0.6).SetTrans(Tween.TransitionType.Sine);
 		tween.TweenProperty(target, "modulate", Colors.White, 0.6).SetTrans(Tween.TransitionType.Sine);
-		_highlights.Add((target, tween));
-		return this;
+		return tween;
 	}
 
 	public override void _ExitTree()

@@ -60,28 +60,36 @@ public partial class GameStrategyScreen : BaseScreen
 	/// Coach Johnson's tour: the rotation first (tip over the strategy side, Auto-assign pulsing), then the
 	/// strategies (tip over the rotation side), then back to the hub for the first game.
 	/// </summary>
+	// Every tour tip on this screen is the same size (so they don't jump around between steps).
+	private const int TipWidth = 744;
+	private const int TipFont = 22;
+	private static readonly Vector2 TipImage = new(180, 216);
+
 	private void ShowTutorialTip()
 	{
-		const int width = 480;
 		switch (Tutorial.Step)
 		{
 			case TutorialStep.Rotation:
 				// Two parts, both on the right (over the strategies): the rotation, then Auto-assign.
-				CoachTip.Show(this, TipCorner.BottomRight, width, Tutorial.HandInPocket, Tutorial.RotationText,
+				CoachTip.Show(this, TipCorner.BottomRight, TipWidth, Tutorial.HandInPocket, Tutorial.RotationText,
 					"Next", () =>
-						CoachTip.Show(this, TipCorner.BottomRight, width, Tutorial.Confident, Tutorial.AutoAssignText,
-							"Next", () => { Tutorial.Advance(TutorialStep.Strategies); ShowTutorialTip(); })
-							.Highlight(_autoAssignButton));
+						CoachTip.Show(this, TipCorner.BottomRight, TipWidth, Tutorial.Confident, Tutorial.AutoAssignText,
+								"Next", () => { Tutorial.Advance(TutorialStep.Strategies); ShowTutorialTip(); },
+								fontSize: TipFont, imageSize: TipImage)
+							.Highlight(_autoAssignButton),
+					fontSize: TipFont, imageSize: TipImage);
 				break;
 			case TutorialStep.Strategies:
-				CoachTip.Show(this, TipCorner.BottomLeft, 620, Tutorial.Welcome, Tutorial.StrategiesText,
+				// On the left (over the rotation), since he's talking about the strategies on the right.
+				CoachTip.Show(this, TipCorner.BottomLeft, TipWidth, Tutorial.Welcome, Tutorial.StrategiesText,
 						"Got It", () => { Tutorial.Advance(TutorialStep.PlayFirstGame); ShowTutorialTip(); },
-						fontSize: 18, imageSize: new Vector2(150, 180))
+						fontSize: TipFont, imageSize: TipImage)
 					.Highlight(GetNode<Control>("%OffensePanel"))
 					.Highlight(GetNode<Control>("%DefensePanel"));
 				break;
 			case TutorialStep.PlayFirstGame:
-				CoachTip.Show(this, TipCorner.BottomLeft, width, Tutorial.Confident, Tutorial.StrategyDoneText)
+				CoachTip.Show(this, TipCorner.BottomLeft, TipWidth, Tutorial.Confident, Tutorial.StrategyDoneText,
+						fontSize: TipFont, imageSize: TipImage)
 					.Highlight(_backButton);
 				break;
 		}

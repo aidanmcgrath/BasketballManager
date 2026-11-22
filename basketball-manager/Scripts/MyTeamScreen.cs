@@ -110,9 +110,8 @@ public partial class MyTeamScreen : BaseScreen
 					.Highlight(_strategyTile);
 				break;
 			case TutorialStep.PlayFirstGame:
-				CoachTip.Show(this, TipCorner.BottomRight, width, Tutorial.HandInPocket, Tutorial.BackToHubText,
-						fontSize: font, imageSize: image)
-					.Highlight(GetNode<Button>("%BackButton"));
+				// No tip: the user has been here before and knows the way back. The Back button just pulses.
+				CoachTip.Pulse(GetNode<Button>("%BackButton"));
 				break;
 		}
 	}
