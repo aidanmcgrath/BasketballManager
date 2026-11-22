@@ -277,6 +277,8 @@ public partial class RosterScreen : BaseScreen
 			var nameCell = new HBoxContainer();
 			nameCell.AddThemeConstantOverride("separation", 8);
 			nameCell.AddChild(CreateNameLink(player));
+			if (player.IsRookie)
+				nameCell.AddChild(UiTheme.CreateRookieTag(FontSize - 2));
 			if (player.IsInjuredOn(today))
 				nameCell.AddChild(UiTheme.CreateInjuryTag(player.Injury!, today));
 

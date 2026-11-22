@@ -147,6 +147,13 @@ public static class SaveManager
 			// Only played postseason games are stored; the bracket is rebuilt from the standings and these results.
 			PlayoffGames = season.Playoffs?.AllGames.Where(g => g.IsPlayed).Select(game => ToData(game, playerIds)).ToList(),
 			FreeAgents = league.FreeAgents.Count == 0 ? null : league.FreeAgents.Select(p => ToData(p, playerIds[p])).ToList(),
+			TradedPicks = league.TradedPicks.Count == 0 ? null : league.TradedPicks.Select(kv => new TradedPickData
+			{
+				Year = kv.Key.Year,
+				Round = kv.Key.Round,
+				Original = kv.Key.OriginalTeam.Abbreviation,
+				Owner = kv.Value.Abbreviation,
+			}).ToList(),
 			Offseason = season.Offseason is not { } offseason ? null : new OffseasonData
 			{
 				Stage = offseason.Stage,
@@ -178,6 +185,7 @@ public static class SaveManager
 					Picks = draft.Picks.Select(p => new PickData
 					{
 						Team = p.Team.Abbreviation,
+						Via = p.Via?.Abbreviation,
 						SelectionPlayerId = p.Selection is null ? null : playerIds[p.Selection.Player],
 						Skipped = p.Skipped,
 						Signed = p.Signed,
@@ -377,6 +385,7 @@ public static class SaveManager
 					var selection = p.SelectionPlayerId is { } id ? prospects[id] : null;
 					draft.Picks.Add(new DraftPick(i + 1, i / 30 + 1, i % 30 + 1, pickTeam)
 					{
+						Via = p.Via is null ? null : teams[p.Via],
 						Selection = selection,
 						Skipped = p.Skipped,
 						// Older saves didn't record this: a drafted player already on the team was signed.
@@ -392,6 +401,8 @@ public static class SaveManager
 
 		var league = new League(teams.Values.ToList(), season);
 		league.FreeAgents.AddRange(freeAgents);
+		foreach (var traded in file.TradedPicks ?? new List<TradedPickData>())
+			league.SetPickOwner(new FuturePick(traded.Year, traded.Round, teams[traded.Original]), teams[traded.Owner]);
 		var coach = new Coach(file.Coach.FirstName, file.Coach.LastName)
 		{
 			HasSeenPlayoffIntro = file.Coach.HasSeenPlayoffIntro,
@@ -501,6 +512,17 @@ public static class SaveManager
 
 		/// <summary>Players without a team, or null if there are none.</summary>
 		public List<PlayerData>? FreeAgents { get; set; }
+
+		/// <summary>Future draft picks that have changed hands, or null if none (and in older saves).</summary>
+		public List<TradedPickData>? TradedPicks { get; set; }
+	}
+
+	private class TradedPickData
+	{
+		public int Year { get; set; }
+		public int Round { get; set; }
+		public string Original { get; set; } = "";
+		public string Owner { get; set; } = "";
 	}
 
 	private class OffseasonData
@@ -551,6 +573,9 @@ public static class SaveManager
 	private class PickData
 	{
 		public string Team { get; set; } = "";
+
+		/// <summary>The original team of a traded pick, or null.</summary>
+		public string? Via { get; set; }
 		public int? SelectionPlayerId { get; set; }
 		public bool Skipped { get; set; }
 		public bool? Signed { get; set; }

@@ -4,7 +4,7 @@ using Godot;
 
 /// <summary>
 /// Offseason step: sign free agents. The pool is on the left (filterable by position, best first; click a name
-/// for his ratings, click the row to talk to him). The selected player's negotiation is on the right.
+/// for his ratings, click the row to talk to him; column headings sort it). The selected player's negotiation is on the right.
 /// Free agents ask for more than in an extension, and after each of the first two offers that don't land,
 /// another team may sign him first.
 /// </summary>
@@ -29,7 +29,11 @@ public partial class FreeAgencyScreen : BaseScreen
 
 	private Label _headerInfo = null!;
 	private HBoxContainer _filters = null!;
+	private MarginContainer _poolHeader = null!;
 	private VBoxContainer _pool = null!;
+
+	// Player, Pos, Age, OVR and Asking sort the pool (players still available always come first).
+	private static readonly ListSort Sort = new("OVR");
 	private VBoxContainer _negotiationPanel = null!;
 
 	private bool IsCurrentStep => _offseason.Stage == OffseasonStage.FreeAgency;
@@ -67,7 +71,10 @@ public partial class FreeAgencyScreen : BaseScreen
 		_filters = new HBoxContainer();
 		_filters.AddThemeConstantOverride("separation", 6);
 		poolCard.AddChild(_filters);
-		poolCard.AddChild(PoolHeaderRow());
+		_poolHeader = new MarginContainer();
+		_poolHeader.AddThemeConstantOverride("margin_left", 10);
+		_poolHeader.AddThemeConstantOverride("margin_right", 10);
+		poolCard.AddChild(_poolHeader);
 		var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
 		poolCard.AddChild(scroll);
 		_pool = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -189,18 +196,29 @@ public partial class FreeAgencyScreen : BaseScreen
 	// Pool
 	// ---------------------------------------------------------------------
 
-	private static Control PoolHeaderRow()
+	/// <summary>Clickable column headings (rebuilt with the pool so the sorted one is marked).</summary>
+	private Control PoolHeaderRow()
 	{
-		var row = PoolCells(UiTheme.CreateLabel("Player", FontSize, UiTheme.MutedText),
-			Header("Pos", PosWidth), Header("Age", AgeWidth), Header("OVR", OverallWidth), Header("Asking", AskWidth), Header("", StatusWidth));
-		var margin = new MarginContainer();
-		margin.AddThemeConstantOverride("margin_left", 10);
-		margin.AddThemeConstantOverride("margin_right", 10);
-		margin.AddChild(row);
-		return margin;
+		return PoolCells(Sort.Header("Player", FontSize, Refresh, HorizontalAlignment.Left),
+			Header("Pos", PosWidth), Header("Age", AgeWidth), Header("OVR", OverallWidth), Header("Asking", AskWidth),
+			Fixed(UiTheme.CreateLabel("", FontSize), StatusWidth));
 
-		static Label Header(string text, int width) => Fixed(UiTheme.CreateLabel(text, FontSize, UiTheme.MutedText), width);
+		Control Header(string column, int width)
+		{
+			var header = Sort.Header(column, FontSize, Refresh);
+			header.CustomMinimumSize = new Vector2(width, 0);
+			return header;
+		}
 	}
+
+	private static System.IComparable? SortKey(ContractNegotiation talks, string column) => column switch
+	{
+		"Player" => $"{talks.Player.LastName} {talks.Player.FirstName}",
+		"Pos" => (int)talks.Player.Position,
+		"Age" => talks.Player.Age,
+		"Asking" => talks.AskingSalary,
+		_ => talks.Player.Overall,
+	};
 
 	private static Label Fixed(Label label, int width)
 	{
@@ -224,11 +242,12 @@ public partial class FreeAgencyScreen : BaseScreen
 	/// <summary>The pool, best first: players still available, then those already signed or gone.</summary>
 	private void BuildPool()
 	{
+		ClearChildren(_poolHeader);
+		_poolHeader.AddChild(PoolHeaderRow());
 		ClearChildren(_pool);
-		var talks = _offseason.FreeAgentTalks
-			.Where(t => _positionFilter is null || t.Player.Position == _positionFilter)
-			.OrderByDescending(t => t.IsOpen)
-			.ThenByDescending(t => t.Player.Overall)
+		var filtered = _offseason.FreeAgentTalks.Where(t => _positionFilter is null || t.Player.Position == _positionFilter).ToList();
+		var talks = Sort.Apply(filtered.Where(t => t.IsOpen), SortKey, t => t.Player.Overall)
+			.Concat(Sort.Apply(filtered.Where(t => !t.IsOpen), SortKey, t => t.Player.Overall))
 			.ToList();
 
 		if (talks.Count == 0)

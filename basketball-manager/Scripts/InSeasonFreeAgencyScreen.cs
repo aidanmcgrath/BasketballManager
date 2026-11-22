@@ -25,7 +25,11 @@ public partial class InSeasonFreeAgencyScreen : BaseScreen
 	private Position? _positionFilter;
 
 	private HBoxContainer _filters = null!;
+	private PanelContainer _header = null!;
 	private VBoxContainer _rows = null!;
+
+	// Player, Pos, Age, OVR and Asking sort the list.
+	private static readonly ListSort Sort = new("OVR");
 	private Label _info = null!;
 
 	private bool RosterFull => _team.Roster.Count >= FreeAgencyManager.MaxRosterSize;
@@ -55,7 +59,9 @@ public partial class InSeasonFreeAgencyScreen : BaseScreen
 		_filters.AddThemeConstantOverride("separation", 6);
 		content.AddChild(_filters);
 
-		content.AddChild(HeaderRow());
+		_header = new PanelContainer();
+		_header.AddThemeStyleboxOverride("panel", UiTheme.CreateBox(new Color(0, 0, 0, 0), paddingHorizontal: 12, paddingVertical: 2));
+		content.AddChild(_header);
 
 		var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
 		content.AddChild(scroll);
@@ -115,14 +121,19 @@ public partial class InSeasonFreeAgencyScreen : BaseScreen
 		}
 	}
 
-	private static Control HeaderRow()
+	/// <summary>Clickable column headings (the Sign column has none).</summary>
+	private Control HeaderRow() =>
+		Cells(Sort.Header("Player", FontSize, Refresh, HorizontalAlignment.Left),
+			Columns.Select(c => c.Header == "" ? new Control() : (Control)Sort.Header(c.Header, FontSize, Refresh)).ToArray());
+
+	private static System.IComparable? SortKey(Player player, string column) => column switch
 	{
-		var row = new PanelContainer();
-		row.AddThemeStyleboxOverride("panel", UiTheme.CreateBox(new Color(0, 0, 0, 0), paddingHorizontal: 12, paddingVertical: 2));
-		row.AddChild(Cells(UiTheme.CreateLabel("Player", FontSize, UiTheme.MutedText),
-			Columns.Select(c => (Control)UiTheme.CreateLabel(c.Header, FontSize, UiTheme.MutedText)).ToArray()));
-		return row;
-	}
+		"Player" => $"{player.LastName} {player.FirstName}",
+		"Pos" => (int)player.Position,
+		"Age" => player.Age,
+		"Asking" => GameSession.InSeasonAsk(player).Salary,
+		_ => player.Overall,
+	};
 
 	private static HBoxContainer Cells(Control name, Control[] cells)
 	{
@@ -143,12 +154,11 @@ public partial class InSeasonFreeAgencyScreen : BaseScreen
 
 	private void BuildRows()
 	{
+		ClearChildren(_header);
+		_header.AddChild(HeaderRow());
 		ClearChildren(_rows);
-		var players = _league.FreeAgents
-			.Where(p => _positionFilter is null || p.Position == _positionFilter)
-			.OrderByDescending(p => p.Overall)
-			.ThenBy(p => p.Age)
-			.ToList();
+		var players = Sort.Apply(_league.FreeAgents.Where(p => _positionFilter is null || p.Position == _positionFilter),
+			SortKey, p => p.Overall).ToList();
 
 		if (players.Count == 0)
 			_rows.AddChild(UiTheme.CreateLabel("No free agents here.", 16, UiTheme.MutedText));

@@ -4,7 +4,7 @@ using Godot;
 
 /// <summary>
 /// My Team: everything about the user's own team, reached from the hub. A tile for each screen (Roster, Game
-/// Strategy and Free Agency; Trades is a placeholder until it's built). Screens opened from here
+/// Strategy, Trades and Free Agency). Screens opened from here
 /// come back here. To add a screen, add a tile in <see cref="BuildTiles"/>.
 /// </summary>
 public partial class MyTeamScreen : BaseScreen
@@ -76,10 +76,13 @@ public partial class MyTeamScreen : BaseScreen
 			});
 		tiles.AddChild(_strategyTile);
 
+		bool tradingOpen = TradeManager.IsTradingOpen(GameSession.League!);
 		tiles.AddChild(MenuTile.Create(
 			"Trades",
 			"Swap players and picks with other teams.",
-			"Coming soon", highlight: false, onPressed: null));
+			tradingOpen ? "Trade away a player, or trade for one" : "Open during the regular season",
+			highlight: false,
+			onPressed: tradingOpen ? () => ChangeScreen("TradeCenterScreen") : null));
 
 		tiles.AddChild(FreeAgencyTile());
 	}

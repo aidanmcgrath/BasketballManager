@@ -3,8 +3,9 @@ using System.Linq;
 using Godot;
 
 /// <summary>
-/// Offseason step: how each of the user's players developed. Players are listed by their new overall,
-/// each value shown as "new (change)", for overall and every individual rating, plus their new age.
+/// Offseason step: how each of the user's players developed. Each value is shown as "new (change)", for
+/// overall and every individual rating, plus their new age. Every column heading sorts the list (best
+/// new overall first to begin with).
 /// </summary>
 public partial class ProgressionScreen : BaseScreen
 {
@@ -40,6 +41,12 @@ public partial class ProgressionScreen : BaseScreen
 	private Team _team = null!;
 	private Offseason _offseason = null!;
 
+	// Remembered for the session. Pos, Age, OVR and every rating column can be sorted.
+	private static readonly ListSort Sort = new("OVR");
+	private MarginContainer _header = null!;
+	private VBoxContainer _rows = null!;
+	private System.Collections.Generic.List<PlayerProgression> _progressions = new();
+
 	private bool IsCurrentStep => _offseason.Stage == OffseasonStage.Progression;
 
 	public override void _Ready()
@@ -72,24 +79,55 @@ public partial class ProgressionScreen : BaseScreen
 		table.AddThemeConstantOverride("separation", 2);
 		card.AddChild(table);
 
-		table.AddChild(HeaderRow());
+		_header = new MarginContainer();
+		_header.AddThemeConstantOverride("margin_left", 8);
+		table.AddChild(_header);
 		var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
 		table.AddChild(scroll);
-		var rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		rows.AddThemeConstantOverride("separation", 2);
-		scroll.AddChild(rows);
+		_rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		_rows.AddThemeConstantOverride("separation", 2);
+		scroll.AddChild(_rows);
 
-		// Only players still on the team, best (new) overall first.
-		var progressions = _offseason.Progressions
-			.Where(p => _team.Roster.Contains(p.Player))
-			.OrderByDescending(p => p.Player.Overall)
-			.ToList();
-		if (progressions.Count == 0)
-			rows.AddChild(UiTheme.CreateLabel("No players to show.", 16, UiTheme.MutedText));
-		for (int i = 0; i < progressions.Count; i++)
-			rows.AddChild(PlayerRow(progressions[i], i));
+		// Only players still on the team.
+		_progressions = _offseason.Progressions.Where(p => _team.Roster.Contains(p.Player)).ToList();
+		BuildList();
 
-		content.AddChild(BuildFooter(progressions));
+		content.AddChild(BuildFooter(_progressions));
+	}
+
+	/// <summary>The column headings and the rows, in the current sort order.</summary>
+	private void BuildList()
+	{
+		foreach (var node in new Node[] { _header, _rows })
+		{
+			foreach (var child in node.GetChildren())
+			{
+				node.RemoveChild(child);
+				child.QueueFree();
+			}
+		}
+		_header.AddChild(HeaderRow());
+
+		var sorted = Sort.Apply(_progressions, SortKey, p => p.Player.Overall).ToList();
+		if (sorted.Count == 0)
+			_rows.AddChild(UiTheme.CreateLabel("No players to show.", 16, UiTheme.MutedText));
+		for (int i = 0; i < sorted.Count; i++)
+			_rows.AddChild(PlayerRow(sorted[i], i));
+	}
+
+	private static IComparable? SortKey(PlayerProgression progression, string column)
+	{
+		var player = progression.Player;
+		return column switch
+		{
+			"Player" => $"{player.LastName} {player.FirstName}",
+			"Pos" => (int)player.Position,
+			"Age" => player.Age,
+			"OVR" => player.Overall,
+			// A rating column (headed by the rating's short name).
+			_ => Enum.GetValues<RatingType>().Where(t => ShortName(t) == column)
+				.Select(t => (int?)player.Ratings.Get(t)).FirstOrDefault() ?? player.Overall,
+		};
 	}
 
 	private Control BuildHeader()
@@ -136,26 +174,28 @@ public partial class ProgressionScreen : BaseScreen
 		return footer;
 	}
 
-	private static Control HeaderRow()
+	/// <summary>Clickable headings: every column sorts the list.</summary>
+	private Control HeaderRow()
 	{
 		var row = new HBoxContainer();
 		row.AddThemeConstantOverride("separation", 4);
-		row.AddChild(Fixed(UiTheme.CreateLabel("Player", 14, UiTheme.MutedText), NameWidth, HorizontalAlignment.Left));
-		row.AddChild(Fixed(UiTheme.CreateLabel("Pos", 14, UiTheme.MutedText), PosWidth));
-		row.AddChild(Fixed(UiTheme.CreateLabel("Age", 14, UiTheme.MutedText), AgeWidth));
-		row.AddChild(Fixed(UiTheme.CreateLabel("OVR", 14, UiTheme.Accent), OverallWidth));
+		row.AddChild(Sized(Sort.Header("Player", 14, BuildList, HorizontalAlignment.Left), NameWidth));
+		row.AddChild(Sized(Sort.Header("Pos", 14, BuildList), PosWidth));
+		row.AddChild(Sized(Sort.Header("Age", 14, BuildList), AgeWidth));
+		row.AddChild(Sized(Sort.Header("OVR", 14, BuildList), OverallWidth));
 		foreach (var type in Enum.GetValues<RatingType>())
 		{
-			var label = Fixed(UiTheme.CreateLabel(ShortName(type), 14, UiTheme.MutedText), RatingWidth);
-			label.TooltipText = type.DisplayName();
-			label.MouseFilter = MouseFilterEnum.Stop;
-			row.AddChild(label);
+			var header = Sized(Sort.Header(ShortName(type), 14, BuildList), RatingWidth);
+			header.TooltipText = type.DisplayName();
+			row.AddChild(header);
 		}
+		return row;
+	}
 
-		var margin = new MarginContainer();
-		margin.AddThemeConstantOverride("margin_left", 8);
-		margin.AddChild(row);
-		return margin;
+	private static Control Sized(Control control, int width)
+	{
+		control.CustomMinimumSize = new Vector2(width, 0);
+		return control;
 	}
 
 	private Control PlayerRow(PlayerProgression progression, int index)

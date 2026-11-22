@@ -141,6 +141,26 @@ public static class GameSession
 		if (League is null || SelectedTeam is null)
 			return;
 		RosterMoves.Release(League, SelectedTeam, player, NegotiatorLevel);
+		TradeManager.ClearCache();
+		AutoSave();
+	}
+
+	/// <summary>AI teams' offers for one of the user's players (the same all day).</summary>
+	public static List<TradeOffer> TradeOffersFor(Player player) =>
+		League is null || SelectedTeam is null
+			? new List<TradeOffer>()
+			: TradeManager.OffersFor(League, SelectedTeam, player, Random.Shared);
+
+	/// <summary>The owning team's answer when the user asks about one of its players (the same all day).</summary>
+	public static TradeResponse AskAboutPlayer(Player player) =>
+		TradeManager.AskAbout(League!, SelectedTeam!, player, Random.Shared);
+
+	/// <summary>Makes a trade (see <see cref="TradeManager.Execute"/>) and saves.</summary>
+	public static void ExecuteTrade(TradeOffer offer)
+	{
+		if (League is null || SelectedTeam is null)
+			return;
+		TradeManager.Execute(League, SelectedTeam, offer);
 		AutoSave();
 	}
 
@@ -153,6 +173,7 @@ public static class GameSession
 		if (League is null || SelectedTeam is null)
 			return;
 		RosterMoves.Sign(League, SelectedTeam, player, NegotiatorLevel);
+		TradeManager.ClearCache();
 		AutoSave();
 	}
 

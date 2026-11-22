@@ -38,6 +38,16 @@ public static class UiTheme
 		return tag;
 	}
 
+	/// <summary>A muted "(R)" after a rookie's name. Hovering explains it.</summary>
+	public static Label CreateRookieTag(int fontSize = 15)
+	{
+		var label = CreateLabel("(R)", fontSize, MutedText);
+		label.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+		label.MouseFilter = Control.MouseFilterEnum.Stop;
+		label.TooltipText = "Rookie: first NBA season";
+		return label;
+	}
+
 	/// <summary>
 	/// Opens a popup centered on screen and sized to its contents. After the first layout pass (when wrapped
 	/// text knows its real width and height), it shrinks to fit and re-centers, so it's never taller than needed.

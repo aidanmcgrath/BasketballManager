@@ -90,11 +90,19 @@ public static class DraftManager
 			.ThenBy(r => r.PointDifferentialPerGame)
 			.Select(r => r.Team)
 			.ToList();
+		// Traded picks go to their new owners (the spot still comes from the original team's record).
 		for (int round = 1; round <= Draft.Rounds; round++)
 		{
 			for (int i = 0; i < order.Count; i++)
-				draft.Picks.Add(new DraftPick(draft.Picks.Count + 1, round, i + 1, order[i]));
+			{
+				var owner = league.PickOwner(new FuturePick(draft.Year, round, order[i]));
+				draft.Picks.Add(new DraftPick(draft.Picks.Count + 1, round, i + 1, owner)
+				{
+					Via = owner == order[i] ? null : order[i],
+				});
+			}
 		}
+		league.ClearTradedPicksThrough(draft.Year);
 		return draft;
 	}
 

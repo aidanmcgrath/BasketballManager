@@ -4,7 +4,7 @@ using Godot;
 
 /// <summary>
 /// Offseason step after the awards: every player retiring across the league, with their age, overall and
-/// career stats. The user's own retirees get their own section at the top; everyone else is sorted by overall.
+/// career stats. The user's own retirees get their own section at the top. Every column heading sorts both sections.
 /// </summary>
 public partial class RetirementScreen : BaseScreen
 {
@@ -29,6 +29,12 @@ public partial class RetirementScreen : BaseScreen
 	private const int NameMinWidth = 260;
 
 	private Team _team = null!;
+	private Offseason _offseason = null!;
+	private PanelContainer _header = null!;
+	private VBoxContainer _list = null!;
+
+	// Every column sorts both sections; best overall first to begin with.
+	private static readonly ListSort Sort = new("OVR");
 
 	public override void _Ready()
 	{
@@ -48,28 +54,17 @@ public partial class RetirementScreen : BaseScreen
 
 		var content = GetNode<VBoxContainer>("%Content");
 		content.AddChild(BuildHeader($"{season.StartYear + 1} Retirements", offseason.Retirements.Count));
-		content.AddChild(HeaderRow());
+		_offseason = offseason;
+		_header = new PanelContainer();
+		_header.AddThemeStyleboxOverride("panel", RowStyle(new Color(0, 0, 0, 0)));
+		content.AddChild(_header);
 
 		var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
 		content.AddChild(scroll);
-		var list = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		list.AddThemeConstantOverride("separation", 2);
-		scroll.AddChild(list);
-
-		var yours = offseason.Retirements.Where(r => r.Team == _team).OrderByDescending(r => r.Overall).ToList();
-		var others = offseason.Retirements.Where(r => r.Team != _team).OrderByDescending(r => r.Overall).ThenByDescending(r => r.Age).ToList();
-
-		list.AddChild(SectionLabel($"Your Team ({_team.Name})", UiTheme.Accent, topMargin: 0));
-		if (yours.Count == 0)
-			list.AddChild(UiTheme.CreateLabel("None of your players are retiring.", FontSize, UiTheme.MutedText));
-		for (int i = 0; i < yours.Count; i++)
-			list.AddChild(PlayerRow(yours[i], i));
-
-		list.AddChild(SectionLabel("Around the League", UiTheme.MutedText, topMargin: 14));
-		if (others.Count == 0)
-			list.AddChild(UiTheme.CreateLabel("No other players are retiring.", FontSize, UiTheme.MutedText));
-		for (int i = 0; i < others.Count; i++)
-			list.AddChild(PlayerRow(others[i], i));
+		_list = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		_list.AddThemeConstantOverride("separation", 2);
+		scroll.AddChild(_list);
+		BuildList();
 
 		// Continue finishes this step of the offseason (or just goes back if it's already done).
 		var footer = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
@@ -115,13 +110,53 @@ public partial class RetirementScreen : BaseScreen
 		return margin;
 	}
 
-	private static Control HeaderRow()
+	/// <summary>The headings and both sections (your retirees, then the rest of the league), in the current sort order.</summary>
+	private void BuildList()
 	{
-		var row = new PanelContainer();
-		row.AddThemeStyleboxOverride("panel", RowStyle(new Color(0, 0, 0, 0)));
-		row.AddChild(Cells(UiTheme.CreateLabel("Player", FontSize, UiTheme.MutedText),
-			Columns.Select(c => (Control)UiTheme.CreateLabel(c.Header, FontSize, UiTheme.MutedText)).ToArray()));
-		return row;
+		foreach (var node in new Node[] { _header, _list })
+		{
+			foreach (var child in node.GetChildren())
+			{
+				node.RemoveChild(child);
+				child.QueueFree();
+			}
+		}
+		_header.AddChild(Cells(Sort.Header("Player", FontSize, BuildList, HorizontalAlignment.Left),
+			Columns.Select(c => (Control)Sort.Header(c.Header, FontSize, BuildList)).ToArray()));
+
+		var yours = Sort.Apply(_offseason.Retirements.Where(r => r.Team == _team), SortKey, r => r.Overall).ToList();
+		var others = Sort.Apply(_offseason.Retirements.Where(r => r.Team != _team), SortKey, r => r.Overall).ToList();
+
+		_list.AddChild(SectionLabel($"Your Team ({_team.Name})", UiTheme.Accent, topMargin: 0));
+		if (yours.Count == 0)
+			_list.AddChild(UiTheme.CreateLabel("None of your players are retiring.", FontSize, UiTheme.MutedText));
+		for (int i = 0; i < yours.Count; i++)
+			_list.AddChild(PlayerRow(yours[i], i));
+
+		_list.AddChild(SectionLabel("Around the League", UiTheme.MutedText, topMargin: 14));
+		if (others.Count == 0)
+			_list.AddChild(UiTheme.CreateLabel("No other players are retiring.", FontSize, UiTheme.MutedText));
+		for (int i = 0; i < others.Count; i++)
+			_list.AddChild(PlayerRow(others[i], i));
+	}
+
+	private static System.IComparable? SortKey(Retirement r, string column)
+	{
+		var career = r.Career;
+		double? PerGame(double value) => career.GamesPlayed == 0 ? null : value;
+		return column switch
+		{
+			"Player" => $"{r.Player.LastName} {r.Player.FirstName}",
+			"Team" => r.Team.Abbreviation,
+			"Pos" => (int)r.Player.Position,
+			"Age" => r.Age,
+			"Seasons" => career.Seasons,
+			"GP" => career.GamesPlayed,
+			"PPG" => PerGame(career.PointsPerGame),
+			"RPG" => PerGame(career.ReboundsPerGame),
+			"APG" => PerGame(career.AssistsPerGame),
+			_ => r.Overall,
+		};
 	}
 
 	private Control PlayerRow(Retirement retirement, int index)

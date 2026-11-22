@@ -25,7 +25,10 @@ public partial class DraftScreen : BaseScreen
 	private Label _status = null!;
 	private Label _yourPicks = null!;
 	private Label _leftTitle = null!;
-	private Control _prospectHeader = null!;
+	private MarginContainer _prospectHeader = null!;
+
+	// Prospect list sort: projected order to begin with; every column heading sorts.
+	private static readonly ListSort Sort = new("Proj");
 	private VBoxContainer _prospectList = null!;
 	private VBoxContainer _actionBar = null!;
 	private ScrollContainer _boardScroll = null!;
@@ -97,7 +100,9 @@ public partial class DraftScreen : BaseScreen
 		_filters = new HBoxContainer();
 		_filters.AddThemeConstantOverride("separation", 6);
 		left.AddChild(_filters);
-		_prospectHeader = ProspectHeaderRow();
+		_prospectHeader = new MarginContainer();
+		_prospectHeader.AddThemeConstantOverride("margin_left", 10);
+		_prospectHeader.AddThemeConstantOverride("margin_right", 10);
 		left.AddChild(_prospectHeader);
 		var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
 		left.AddChild(scroll);
@@ -186,7 +191,8 @@ public partial class DraftScreen : BaseScreen
 		else if (_draft.CurrentPick is { } pick)
 			_status.Text = UserOnClock
 				? $"Round {pick.Round}, Pick {pick.PickInRound} (#{pick.Number})  ·  You're on the clock!"
-				: $"Round {pick.Round}, Pick {pick.PickInRound}  ·  {pick.Team.Abbreviation} on the clock";
+				: $"Round {pick.Round}, Pick {pick.PickInRound}  ·  {pick.Team.Abbreviation}" +
+				  (pick.Via is { } via ? $" (via {via.Abbreviation})" : "") + " on the clock";
 		else
 			_status.Text = "Draft complete";
 
@@ -307,18 +313,29 @@ public partial class DraftScreen : BaseScreen
 	// Prospects
 	// ---------------------------------------------------------------------
 
-	private static Control ProspectHeaderRow()
+	/// <summary>Clickable column headings (rebuilt with the list so the sorted one is marked).</summary>
+	private Control ProspectHeaderRow()
 	{
-		var row = ProspectCells(UiTheme.CreateLabel("Prospect", FontSize, UiTheme.MutedText),
-			Fixed("Proj", ProjWidth), Fixed("Pos", PosWidth), Fixed("Age", AgeWidth), Fixed("Ht", HeightWidth), Fixed("Scouted OVR", RangeWidth));
-		var margin = new MarginContainer();
-		margin.AddThemeConstantOverride("margin_left", 10);
-		margin.AddThemeConstantOverride("margin_right", 10);
-		margin.AddChild(row);
-		return margin;
+		return ProspectCells(Sort.Header("Prospect", FontSize, Refresh, HorizontalAlignment.Left),
+			Header("Proj", ProjWidth), Header("Pos", PosWidth), Header("Age", AgeWidth), Header("Ht", HeightWidth), Header("Scouted OVR", RangeWidth));
 
-		static Label Fixed(string text, int width) => FixedLabel(UiTheme.CreateLabel(text, FontSize, UiTheme.MutedText), width);
+		Control Header(string column, int width)
+		{
+			var header = Sort.Header(column, FontSize, Refresh);
+			header.CustomMinimumSize = new Vector2(width, 0);
+			return header;
+		}
 	}
+
+	private static System.IComparable? SortKey(DraftProspect prospect, string column) => column switch
+	{
+		"Prospect" => $"{prospect.Player.LastName} {prospect.Player.FirstName}",
+		"Pos" => (int)prospect.Player.Position,
+		"Age" => prospect.Player.Age,
+		"Ht" => prospect.Player.HeightInches,
+		"Scouted OVR" => ScoutedMidpoint(prospect),
+		_ => prospect.ProjectedPick,
+	};
 
 	/// <summary>Middle of the prospect's scouted range (as the user sees it, with Scout Master).</summary>
 	private static int ScoutedMidpoint(DraftProspect prospect)
@@ -336,13 +353,14 @@ public partial class DraftScreen : BaseScreen
 	}
 
 	/// <summary>Proj column first, then the name (taking the spare width), then the fixed columns.</summary>
-	private static HBoxContainer ProspectCells(Control name, Label proj, params Control[] cells)
+	private static HBoxContainer ProspectCells(Control name, Control proj, params Control[] cells)
 	{
 		var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
 		row.AddThemeConstantOverride("separation", 6);
 		row.AddChild(proj);
 		name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		name.MouseFilter = MouseFilterEnum.Ignore;
+		if (name is not BaseButton) // the header's sort button must stay clickable
+			name.MouseFilter = MouseFilterEnum.Ignore;
 		row.AddChild(name);
 		foreach (var cell in cells)
 			row.AddChild(cell);
@@ -383,8 +401,12 @@ public partial class DraftScreen : BaseScreen
 
 	private void BuildProspects()
 	{
+		ClearChildren(_prospectHeader);
+		_prospectHeader.AddChild(ProspectHeaderRow());
 		ClearChildren(_prospectList);
-		var available = _draft.Available.Where(p => _positionFilter is null || p.Player.Position == _positionFilter).ToList();
+		// Ties (e.g. equal scouted midpoints) go to the better projection.
+		var available = Sort.Apply(_draft.Available.Where(p => _positionFilter is null || p.Player.Position == _positionFilter),
+			SortKey, p => -p.ProjectedPick).ToList();
 		if (available.Count == 0)
 			_prospectList.AddChild(UiTheme.CreateLabel("No prospects left here.", 16, UiTheme.MutedText));
 		for (int i = 0; i < available.Count; i++)
@@ -557,6 +579,8 @@ public partial class DraftScreen : BaseScreen
 
 		var team = UiTheme.CreateLabel(pick.Team.Abbreviation, 14, isUser ? UiTheme.Accent : UiTheme.Text);
 		team.CustomMinimumSize = new Vector2(40, 0);
+		if (pick.Via is { } via)
+			team.TooltipText = $"Traded pick (via {via.Abbreviation})";
 		row.AddChild(team);
 
 		if (pick.Selection is { } selection)

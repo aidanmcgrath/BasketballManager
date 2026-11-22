@@ -59,7 +59,12 @@ public class DraftPick
 
 	/// <summary>Pick number within the round (1-30).</summary>
 	public int PickInRound { get; }
+
+	/// <summary>The team making the pick (its owner).</summary>
 	public Team Team { get; }
+
+	/// <summary>The team whose record decided this spot, if the pick was traded to <see cref="Team"/>; otherwise null.</summary>
+	public Team? Via { get; init; }
 
 	public DraftProspect? Selection { get; set; }
 
