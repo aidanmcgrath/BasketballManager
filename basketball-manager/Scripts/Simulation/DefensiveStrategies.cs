@@ -181,12 +181,28 @@ public static class DefensiveStrategies
 		return points;
 	}
 
-	/// <summary>The defense with the best roster fit for this team on <paramref name="date"/> (ignores opponents).</summary>
+	/// <summary>
+	/// Points per game knocked off Press when recommending a defense, for its extra injury risk. Press is only
+	/// the pick when its fit beats the next best by more than this.
+	/// </summary>
+	public const double PressRecommendationPenalty = 0.5;
+
+	/// <summary>
+	/// How good a defense is as a recommendation: its roster fit, less <see cref="PressRecommendationPenalty"/>
+	/// for Press. Used for the ★ and AI teams' choices (the fit shown to the user is unchanged).
+	/// </summary>
+	public static double RecommendationScore(DefensiveStrategy strategy, double fitPoints) =>
+		strategy == DefensiveStrategy.Press ? fitPoints - PressRecommendationPenalty : fitPoints;
+
+	/// <summary>
+	/// The recommended defense for this team on <paramref name="date"/>: best roster fit, with Press's
+	/// injury penalty (ignores opponents).
+	/// </summary>
 	public static DefensiveStrategy BestFit(Team team, DateOnly date)
 	{
 		var minutes = Lineup.GetGameMinutes(team, date);
 		return Enum.GetValues<DefensiveStrategy>()
-			.OrderByDescending(s => FitPoints(s, minutes))
+			.OrderByDescending(s => RecommendationScore(s, FitPoints(s, minutes)))
 			.First();
 	}
 

@@ -61,9 +61,9 @@ public partial class GameStrategyScreen : BaseScreen
 	/// strategies (tip over the rotation side), then back to the hub for the first game.
 	/// </summary>
 	// Every tour tip on this screen is the same size (so they don't jump around between steps).
-	private const int TipWidth = 744;
-	private const int TipFont = 22;
-	private static readonly Vector2 TipImage = new(180, 216);
+	private const int TipWidth = 620;
+	private const int TipFont = 18;
+	private static readonly Vector2 TipImage = new(150, 180);
 
 	private void ShowTutorialTip()
 	{
@@ -284,7 +284,8 @@ public partial class GameStrategyScreen : BaseScreen
 			GetNode<VBoxContainer>("%DefenseContent"),
 			s => s.DisplayName(), s => s.Description(),
 			() => _team.DefensiveStrategy, s => _team.DefensiveStrategy = s,
-			RefreshStrategyPanels);
+			RefreshStrategyPanels,
+			DefensiveStrategies.RecommendationScore);
 
 		RefreshStrategyPanels();
 	}
@@ -364,6 +365,7 @@ public partial class GameStrategyScreen : BaseScreen
 		private readonly System.Func<T, string> _name;
 		private readonly System.Func<T, string> _description;
 		private readonly System.Func<T> _getSelected;
+		private readonly System.Func<T, double, double> _recommendationScore;
 		private readonly Label _descriptionLabel;
 		private readonly Label _fitLabel;
 		private readonly Label _matchupLabel;
@@ -374,8 +376,10 @@ public partial class GameStrategyScreen : BaseScreen
 			System.Func<T, string> description,
 			System.Func<T> getSelected,
 			System.Action<T> setSelected,
-			System.Action onChanged)
+			System.Action onChanged,
+			System.Func<T, double, double>? recommendationScore = null)
 		{
+			_recommendationScore = recommendationScore ?? ((_, fit) => fit);
 			_name = name;
 			_description = description;
 			_getSelected = getSelected;
@@ -421,8 +425,9 @@ public partial class GameStrategyScreen : BaseScreen
 			System.Func<double, double> boost)
 		{
 			// The ★ marks the option that suits this roster best on average (roster fit only;
-			// the matchup against the next opponent is shown separately and doesn't count).
-			var best = _buttons.Keys.OrderByDescending(option => fit[option]).First();
+			// the matchup against the next opponent is shown separately and doesn't count). Some options are
+			// marked down for a hidden cost, e.g. Press's injury risk.
+			var best = _buttons.Keys.OrderByDescending(option => _recommendationScore(option, fit[option])).First();
 
 			foreach (var (option, button) in _buttons)
 				button.Text = option.Equals(best) ? $"{_name(option)}  ★" : _name(option);

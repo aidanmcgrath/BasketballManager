@@ -108,9 +108,6 @@ public static class PlayerStatsPopup
 
 		bodyBox.AddChild(new HSeparator());
 		bodyBox.AddChild(UiTheme.CreateLabel("Scouted Ratings", 20, UiTheme.Accent));
-		bodyBox.AddChild(UiTheme.CreateWrappedLabel(
-			"Scouting estimates. The better known the prospect, the narrower the ranges, but scouts can still be wrong.",
-			PopupWidth - 40, 14, UiTheme.MutedText));
 		var ranges = ScoutedRatingRanges(prospect, draftYear);
 		bodyBox.AddChild(BuildRatingsGrid(type =>
 		{
