@@ -47,7 +47,8 @@ public static class ContractManager
 			* AgeSalaryFactor(player.Age)
 			* (1 + random.NextGaussian(0, SalaryNoise));
 		salary = Math.Clamp(salary, (double)ContractNegotiation.MinSalary, (double)ContractNegotiation.MaxSalary);
-		return Math.Round((decimal)salary, 1, MidpointRounding.AwayFromZero);
+		// Never below his league minimum or above the max contract for his experience.
+		return SalaryCap.ClampSalary(player, Math.Round((decimal)salary, 1, MidpointRounding.AwayFromZero));
 	}
 
 	/// <summary>
@@ -60,7 +61,7 @@ public static class ContractManager
 			* AgeSalaryFactor(player.Age)
 			* (1 - CoachPerks.NegotiatorMinimumDiscount(negotiatorLevel));
 		salary = Math.Clamp(salary, (double)ContractNegotiation.MinSalary, (double)ContractNegotiation.MaxSalary);
-		return Math.Round((decimal)salary, 1, MidpointRounding.AwayFromZero);
+		return SalaryCap.ClampSalary(player, Math.Round((decimal)salary, 1, MidpointRounding.AwayFromZero));
 	}
 
 	/// <summary>Free agents ask for this much more than they would from their own team.</summary>
@@ -72,10 +73,9 @@ public static class ContractManager
 	{
 		decimal ask = AskingSalary(player, random);
 		if (freeAgent)
-			ask = Math.Clamp(Math.Round(ask * (decimal)FreeAgentMarkup, 1, MidpointRounding.AwayFromZero),
-				ContractNegotiation.MinSalary, ContractNegotiation.MaxSalary);
+			ask = SalaryCap.ClampSalary(player, Math.Round(ask * (decimal)FreeAgentMarkup, 1, MidpointRounding.AwayFromZero));
 		double flexibility = MinFlexibility + random.NextDouble() * (MaxFlexibility - MinFlexibility);
-		decimal minimum = Math.Max(ContractNegotiation.MinSalary, Math.Round(ask * (decimal)flexibility, 2));
+		decimal minimum = Math.Max(SalaryCap.MinimumSalary(player), Math.Round(ask * (decimal)flexibility, 2));
 		return new ContractNegotiation(player, AskingYears(player, random), ask, minimum) { IsFreeAgent = freeAgent };
 	}
 
@@ -87,6 +87,7 @@ public static class ContractManager
 	{
 		foreach (var player in league.Teams.SelectMany(t => t.Roster))
 			player.ContractYearsRemaining = Math.Max(0, player.ContractYearsRemaining - 1);
+		SalaryCap.AdvanceDeadMoney(league.Teams);
 
 		foreach (var player in userTeam.Roster.Where(p => p.ContractYearsRemaining == 0).OrderByDescending(p => p.Overall))
 			offseason.Negotiations.Add(OpenNegotiation(player, random));

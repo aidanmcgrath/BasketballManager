@@ -17,7 +17,8 @@ using System.Linq;
 /// best player); otherwise it names packages from the user's team worth a bit more than him.
 ///
 /// Packages are at most three assets, and every trade keeps both rosters between 13 and 15 players (or
-/// at least no further outside that range than they already are).
+/// at least no further outside that range than they already are) and passes the salary-matching rules
+/// for both teams (see <see cref="SalaryCap.TradeWorks"/>). Trading closes at the deadline in early February.
 /// </summary>
 public static class TradeManager
 {
@@ -39,9 +40,29 @@ public static class TradeManager
 	private const double MaxRefuseChance = 0.92;
 	private const double BestPlayerRefuseBonus = 0.15;
 
-	/// <summary>Trades can be made during the regular season.</summary>
+	/// <summary>
+	/// The trade deadline, as in the modern NBA: the first Thursday on or after February 3 (e.g. Feb 6, 2025;
+	/// Feb 5, 2026). Trades are allowed through the end of that day.
+	/// </summary>
+	public static DateOnly TradeDeadline(Season season)
+	{
+		var date = new DateOnly(season.StartYear + 1, 2, 3);
+		while (date.DayOfWeek != DayOfWeek.Thursday)
+			date = date.AddDays(1);
+		return date;
+	}
+
+	/// <summary>Trades can be made during the regular season, up to the trade deadline.</summary>
 	public static bool IsTradingOpen(League league) =>
-		league.Season.Offseason is null && !league.Season.IsRegularSeasonComplete;
+		league.Season.Offseason is null && !league.Season.IsRegularSeasonComplete
+		&& league.Season.CurrentDate <= TradeDeadline(league.Season);
+
+	/// <summary>Days left until the deadline (0 on deadline day), or null once it has passed.</summary>
+	public static int? DaysUntilDeadline(League league)
+	{
+		int days = TradeDeadline(league.Season).DayNumber - league.Season.CurrentDate.DayNumber;
+		return days >= 0 && IsTradingOpen(league) ? days : null;
+	}
 
 	// ---------------------------------------------------------------------
 	// Value
@@ -207,9 +228,13 @@ public static class TradeManager
 			if (random.NextDouble() >= OfferInterestChance)
 				continue;
 
-			// User sends 1 player, gets k: both rosters must stay in range.
-			bool RosterOk(int k) => RosterStaysInRange(userTeam, 1, k) && RosterStaysInRange(team, k, 1);
-			var package = FindPackages(context, team, value * OfferMin, value * OfferMax, value * OfferGoal, RosterOk, 1, random)
+			// User sends the player and gets the package: both rosters must stay in range, and both teams
+			// must pass the salary-matching rules.
+			var sending = new[] { player };
+			bool Works(IReadOnlyCollection<Player> players) =>
+				RosterStaysInRange(userTeam, 1, players.Count) && RosterStaysInRange(team, players.Count, 1)
+				&& SalaryCap.TradeWorks(userTeam, sending, players) && SalaryCap.TradeWorks(team, players, sending);
+			var package = FindPackages(context, team, value * OfferMin, value * OfferMax, value * OfferGoal, Works, 1, random)
 				.FirstOrDefault();
 			if (package is not null)
 				offers.Add(new TradeOffer(team, giving, package));
@@ -258,14 +283,17 @@ public static class TradeManager
 			double goal = Math.Max(value * AskGoal, value + 2);
 			var receiving = TradePackage.Of(target, value);
 
-			// User gets 1 player, sends k.
-			bool RosterOk(int k) => RosterStaysInRange(userTeam, k, 1) && RosterStaysInRange(team, 1, k);
-			var options = FindPackages(context, userTeam, min, max, goal, RosterOk, MaxAskOptions, random)
+			// User gets the player and sends the package (rosters and salary matching checked for both teams).
+			var getting = new[] { target };
+			bool Works(IReadOnlyCollection<Player> players) =>
+				RosterStaysInRange(userTeam, players.Count, 1) && RosterStaysInRange(team, 1, players.Count)
+				&& SalaryCap.TradeWorks(userTeam, players, getting) && SalaryCap.TradeWorks(team, getting, players);
+			var options = FindPackages(context, userTeam, min, max, goal, Works, MaxAskOptions, random)
 				.Select(p => new TradeOffer(team, p, receiving))
 				.ToList();
 
 			response = options.Count == 0
-				? new TradeResponse { Message = $"We'd listen on {name}, but nothing on your roster gets it done for us." }
+				? new TradeResponse { Message = $"We'd listen on {name}, but nothing on your roster gets it done for us under the salary-matching rules." }
 				: new TradeResponse
 				{
 					Options = options,
@@ -299,10 +327,11 @@ public static class TradeManager
 	/// <summary>
 	/// Packages of up to three of <paramref name="team"/>'s players and picks worth between <paramref name="min"/>
 	/// and <paramref name="max"/>, closest to <paramref name="goal"/> first (fewer pieces preferred, with a
-	/// little randomness). Each has a different main piece. <paramref name="playerCountOk"/> checks rosters.
+	/// little randomness). Each has a different main piece. <paramref name="playersWork"/> checks the players in
+	/// a package against the roster limits and salary-matching rules.
 	/// </summary>
 	private static List<TradePackage> FindPackages(Context context, Team team, double min, double max, double goal,
-		Func<int, bool> playerCountOk, int count, Random random)
+		Func<IReadOnlyCollection<Player>, bool> playersWork, int count, Random random)
 	{
 		var assets = team.Roster.Select(p => new Asset(p, null, context.Value(p)))
 			.Concat(context.PicksOwnedBy(team).Select(p => new Asset(null, p, context.Value(p))))
@@ -314,7 +343,9 @@ public static class TradeManager
 		void Consider(List<Asset> combo)
 		{
 			double value = combo.Sum(a => a.Value);
-			if (value < min || value > max || !playerCountOk(combo.Count(a => a.Player is not null)))
+			if (value < min || value > max)
+				return;
+			if (!playersWork(combo.Where(a => a.Player is not null).Select(a => a.Player!).ToList()))
 				return;
 			double score = Math.Abs(value - goal) / goal + 0.05 * (combo.Count - 1) + random.NextDouble() * 0.08;
 			candidates.Add((combo, value, score));

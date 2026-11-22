@@ -113,6 +113,7 @@ public static class GameSession
 		SelectedTeam = null;
 		Coach = null;
 		SaveSlot = saveSlot;
+		TradeDeadlineWeekReached = false;
 		ClearRecentXp();
 		return League;
 	}
@@ -125,6 +126,7 @@ public static class GameSession
 		SelectedTeam = loaded.UserTeam;
 		Coach = loaded.Coach;
 		SaveSlot = slot;
+		TradeDeadlineWeekReached = false;
 		ClearRecentXp();
 		EnsurePlayoffsStarted();
 		EnsureOffseasonStepStarted();
@@ -166,6 +168,10 @@ public static class GameSession
 
 	/// <summary>What a free agent would sign with the user's team for during the season.</summary>
 	public static (int Years, decimal Salary) InSeasonAsk(Player player) => RosterMoves.InSeasonAsk(player, NegotiatorLevel);
+
+	/// <summary>How the user's team would fit a free agent's in-season ask under the cap, or null if it can't.</summary>
+	public static SigningMethod? InSeasonSigningMethod(Player player) =>
+		SelectedTeam is null ? null : RosterMoves.HowToSign(SelectedTeam, player, NegotiatorLevel);
 
 	/// <summary>Signs a free agent to the user's team during the season (see <see cref="RosterMoves.Sign"/>) and saves.</summary>
 	public static void SignFreeAgent(Player player)
@@ -233,6 +239,7 @@ public static class GameSession
 		var userGame = season.NextGameFor(SelectedTeam);
 		if (userGame is null)
 			return SimulateNextPlayoffGame(random);
+		var dateBefore = season.CurrentDate;
 
 		SimulateGamesThrough(season, userGame.Date, random);
 
@@ -250,7 +257,27 @@ public static class GameSession
 			EnsurePlayoffsStarted(random);
 		}
 
+		NoteTradeDeadlineWeek(dateBefore);
 		return userGame;
+	}
+
+	/// <summary>
+	/// Set when the calendar moves into the trade deadline's week (the seven days ending on deadline day),
+	/// so the hub can tell the user. The hub clears it once shown; Simulate to Trade Deadline clears it
+	/// without a notice (the user went there on purpose).
+	/// </summary>
+	public static bool TradeDeadlineWeekReached { get; set; }
+
+	/// <summary>Flags the deadline week if the calendar has just moved into it from before it.</summary>
+	private static void NoteTradeDeadlineWeek(DateOnly dateBefore)
+	{
+		if (League is not { } league || !TradeManager.IsTradingOpen(league))
+			return;
+		var deadline = TradeManager.TradeDeadline(league.Season);
+		var weekStart = deadline.AddDays(-6);
+		var now = league.Season.CurrentDate;
+		if (dateBefore < weekStart && now >= weekStart && now <= deadline)
+			TradeDeadlineWeekReached = true;
 	}
 
 	// ---------------------------------------------------------------------
@@ -520,6 +547,9 @@ public static class GameSession
 		var tracker = StartInjuryTracking();
 		var userGames = new List<Game>();
 		bool autoAssigned = false;
+		// The deadline-week notice depends on where the skip ends, not the days passed through on the way.
+		var dateBefore = season.CurrentDate;
+		bool deadlineNoticePending = TradeDeadlineWeekReached;
 
 		// Who was out for the previous game, to spot players coming back.
 		var injuredLastGame = season.NextGameFor(team) is { } first
@@ -559,6 +589,8 @@ public static class GameSession
 				season.CurrentDate = dayAfter;
 		}
 
+		TradeDeadlineWeekReached = deadlineNoticePending;
+		NoteTradeDeadlineWeek(dateBefore);
 		return new SkipResult(userGames.Count, autoAssigned, tracker.Finish(userGames));
 	}
 

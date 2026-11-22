@@ -31,6 +31,7 @@ public partial class InSeasonFreeAgencyScreen : BaseScreen
 	// Player, Pos, Age, OVR and Asking sort the list.
 	private static readonly ListSort Sort = new("OVR");
 	private Label _info = null!;
+	private Label _capLine = null!;
 
 	private bool RosterFull => _team.Roster.Count >= FreeAgencyManager.MaxRosterSize;
 
@@ -47,13 +48,17 @@ public partial class InSeasonFreeAgencyScreen : BaseScreen
 		title.AddThemeColorOverride("font_color", _team.Colors.TextOnPrimary);
 		_info = GetNode<Label>("%InfoLabel");
 		_info.AddThemeColorOverride("font_color", _team.Colors.TextOnPrimary);
+		_info.GetParent().AddChild(SalaryCapPopup.CreateButton(this, _team));
 		GetNode<Button>("%BackButton").Pressed += () => ChangeScreen("MyTeamScreen");
 
 		var content = GetNode<VBoxContainer>("%Content");
 		content.AddChild(UiTheme.CreateLabel(
 			"Players not on a team: mostly young players who just missed a roster and veterans past their prime. " +
-			"In-season free agents sign for their asking contract and join with no minutes.",
+			"In-season free agents sign for their asking contract and join with no minutes. Over the cap, a contract " +
+			"has to fit your Mid-Level Exception or be a minimum deal.",
 			15, UiTheme.MutedText));
+		_capLine = UiTheme.CreateLabel("", 15, UiTheme.Text);
+		content.AddChild(_capLine);
 
 		_filters = new HBoxContainer();
 		_filters.AddThemeConstantOverride("separation", 6);
@@ -76,6 +81,12 @@ public partial class InSeasonFreeAgencyScreen : BaseScreen
 	{
 		_info.Text = $"Roster: {_team.Roster.Count} / {FreeAgencyManager.MaxRosterSize}   ·   " +
 			$"Payroll: {ContractNegotiation.Money(_team.Payroll)}";
+		decimal space = SalaryCap.CapSpace(_team);
+		decimal mle = SalaryCap.MidLevelRemaining(_team);
+		_capLine.Text = $"{SalaryCap.Status(_team)}  ·  " +
+			(space > 0 ? $"Cap space: {ContractNegotiation.Money(space)}" : "No cap space") + "  ·  " +
+			(mle > 0 ? $"Mid-Level Exception left: {ContractNegotiation.Money(mle)}" : "No Mid-Level Exception left");
+		_capLine.AddThemeColorOverride("font_color", SalaryCapPopup.StatusColor(_team.Payroll));
 		BuildFilters();
 		BuildRows();
 	}
@@ -175,8 +186,15 @@ public partial class InSeasonFreeAgencyScreen : BaseScreen
 			if (player.IsInjuredOn(today))
 				name.AddChild(UiTheme.CreateInjuryTag(player.Injury!, today));
 
-			var sign = new Button { Text = "Sign", CustomMinimumSize = new Vector2(0, 30) };
+			// Over the cap, his ask may not fit any exception: the button says so (and explains when pressed).
+			bool fits = GameSession.InSeasonSigningMethod(player) is not null;
+			var sign = new Button { Text = fits ? "Sign" : "Over cap", CustomMinimumSize = new Vector2(0, 30) };
 			sign.AddThemeFontSizeOverride("font_size", 14);
+			if (!fits)
+			{
+				sign.AddThemeColorOverride("font_color", UiTheme.MutedText);
+				sign.TooltipText = "His contract doesn't fit your cap space, Mid-Level Exception or a minimum deal.";
+			}
 			sign.Pressed += () => OnSignPressed(player);
 
 			var row = new PanelContainer();
@@ -198,7 +216,21 @@ public partial class InSeasonFreeAgencyScreen : BaseScreen
 	private void OnSignPressed(Player player)
 	{
 		var (years, salary) = GameSession.InSeasonAsk(player);
+		if (GameSession.InSeasonSigningMethod(player) is not { } method)
+		{
+			ConfirmPopup.Show(this, "Over the Cap",
+				$"{player.FullName} wants {ContractNegotiation.Money(salary)} per year. " + SalaryCap.CantSignReason(_team, player),
+				confirmText: "OK", cancelText: null);
+			return;
+		}
+
 		string terms = $"{ContractNegotiation.YearsText(years)} at {ContractNegotiation.Money(salary)} per year";
+		terms += method switch
+		{
+			SigningMethod.CapSpace => " (using cap space)",
+			SigningMethod.MidLevel => " (using your Mid-Level Exception)",
+			_ => " (a minimum contract)",
+		};
 
 		if (!RosterFull)
 		{
@@ -210,7 +242,8 @@ public partial class InSeasonFreeAgencyScreen : BaseScreen
 
 		ReleasePlayerPopup.Show(this, _team, player, release =>
 			ConfirmPopup.Show(this, $"Release {release.FullName}?",
-				$"{release.FullName} will be released and become a free agent, and {player.FullName} will join for {terms}." +
+				$"{release.FullName} will be released and become a free agent (his remaining salary stays on your cap as dead money), " +
+				$"and {player.FullName} will join for {terms}." +
 				(release.AssignedMinutes > 0 ? " Coach Johnson will redo your rotation to cover his minutes." : ""),
 				"Release & Sign", "Cancel", () => Sign(player, release), destructive: true));
 	}

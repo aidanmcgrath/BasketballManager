@@ -110,6 +110,7 @@ public partial class FreeAgencyScreen : BaseScreen
 		_headerInfo = UiTheme.CreateLabel("", 18, _team.Colors.TextOnPrimary with { A = 0.9f });
 		row.AddChild(_headerInfo);
 		row.AddThemeConstantOverride("separation", 20);
+		row.AddChild(SalaryCapPopup.CreateButton(this, _team));
 		row.AddChild(CreateDraftPreviewButton("FreeAgencyScreen"));
 		row.AddChild(CreateRosterButton("FreeAgencyScreen"));
 		return header;
@@ -143,8 +144,7 @@ public partial class FreeAgencyScreen : BaseScreen
 
 	private void Refresh()
 	{
-		decimal payroll = _team.Roster.Where(p => p.ContractYearsRemaining > 0).Sum(p => p.Salary);
-		_headerInfo.Text = $"Roster: {_team.Roster.Count} / {FreeAgencyManager.MaxRosterSize}   ·   Payroll: {ContractNegotiation.Money(payroll)}";
+		_headerInfo.Text = $"Roster: {_team.Roster.Count} / {FreeAgencyManager.MaxRosterSize}   ·   Payroll: {ContractNegotiation.Money(_team.Payroll)}";
 
 		BuildFilters();
 		BuildPool();
@@ -401,11 +401,25 @@ public partial class FreeAgencyScreen : BaseScreen
 			panel.AddChild(warning);
 		}
 
+		// Salary cap: the most this team can offer him (cap space, the Mid-Level Exception, or his minimum).
+		decimal maxOffer = SalaryCap.MaxOffer(_team, talks.Player);
+		var capNote = UiTheme.CreateLabel(
+			$"You can offer up to {ContractNegotiation.Money(maxOffer)} per year  ·  {SalaryCap.Status(_team)}",
+			15, maxOffer < talks.AskingSalary ? UiTheme.Injury : UiTheme.MutedText);
+		capNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+		panel.AddChild(capNote);
+
 		var offer = new Button { Text = "Make Offer", CustomMinimumSize = new Vector2(200, 48), Disabled = RosterFull };
 		offer.AddThemeFontSizeOverride("font_size", 19);
 		offer.Pressed += () =>
 		{
-			FreeAgencyManager.MakeOffer(_league, _team, talks, (int)years.Value, (decimal)System.Math.Round(salary.Value, 1), System.Random.Shared);
+			decimal amount = (decimal)System.Math.Round(salary.Value, 1);
+			if (SalaryCap.HowToSign(_team, talks.Player, amount) is null)
+			{
+				ConfirmPopup.Show(this, "Over the Cap", SalaryCap.CantSignReason(_team, talks.Player), confirmText: "OK", cancelText: null);
+				return;
+			}
+			FreeAgencyManager.MakeOffer(_league, _team, talks, (int)years.Value, amount, System.Random.Shared);
 			GameSession.AutoSave();
 			Callable.From(Refresh).CallDeferred();
 		};

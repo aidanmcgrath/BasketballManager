@@ -134,7 +134,9 @@ public partial class RosterScreen : BaseScreen
 		teamName.Text = $"{_team.FullName} Roster";
 		teamName.AddThemeColorOverride("font_color", textColor);
 
-		GetNode<Label>("%PayrollLabel").AddThemeColorOverride("font_color", textColor);
+		var payrollLabel = GetNode<Label>("%PayrollLabel");
+		payrollLabel.AddThemeColorOverride("font_color", textColor);
+		payrollLabel.GetParent().AddChild(SalaryCapPopup.CreateButton(this, _team));
 		SetUpPayroll();
 
 		var backButton = GetNode<Button>("%BackButton");
@@ -150,7 +152,7 @@ public partial class RosterScreen : BaseScreen
 	private void SetUpPayroll() =>
 		GetNode<Label>("%PayrollLabel").Text =
 			$"{_team.Roster.Count} / {FreeAgencyManager.MaxRosterSize} players   ·   " +
-			$"Payroll: ${_team.Payroll.ToString("0.0", CultureInfo.InvariantCulture)}M";
+			$"Payroll: ${_team.Payroll.ToString("0.0", CultureInfo.InvariantCulture)}M ({SalaryCap.Status(_team).ToLowerInvariant()})";
 
 	/// <summary>Clickable column headings. The sorted column is highlighted with a ▲/▼ arrow.</summary>
 	private void BuildColumnHeaders()
@@ -332,7 +334,10 @@ public partial class RosterScreen : BaseScreen
 		}
 
 		string message = $"{player.FullName} will become a free agent, and any team can sign him. " +
-			$"His contract ({player.SalaryDisplay} per year, {player.ContractDisplay.ToLowerInvariant()}) comes off your payroll.";
+			(player.ContractYearsRemaining > 0
+				? $"You still owe him the rest of his contract: {player.SalaryDisplay} per year stays on your cap as dead money " +
+				  $"for {(player.ContractYearsRemaining > 1 ? $"{player.ContractYearsRemaining} seasons" : _season.Offseason is null ? "the rest of this season" : "next season")}."
+				: "His contract is up, so nothing stays on your cap.");
 		if (player.AssignedMinutes > 0)
 			message += $" He plays {player.AssignedMinutes} minutes a game, so Coach Johnson will redo your rotation.";
 		message += " This can't be undone.";

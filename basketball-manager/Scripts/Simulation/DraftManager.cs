@@ -44,7 +44,7 @@ public static class DraftManager
 	private const int SecondRoundYears = 2;
 	private const double TopPickSalary = 10.5;
 	private const double LastFirstRoundSalary = 2.2;
-	private const decimal SecondRoundSalary = 1.2m;
+	private static readonly decimal SecondRoundSalary = SalaryCap.MinimumSalary(0);
 
 	/// <summary>Sets up the draft: the prospect pool and two rounds of picks, worst regular-season record first.</summary>
 	public static Draft Create(League league, Random random)
@@ -225,13 +225,8 @@ public static class DraftManager
 		{
 			if (release is null || !userTeam.Roster.Contains(release))
 				throw new InvalidOperationException("The roster is full: choose a player to release.");
-			bool hadMinutes = release.AssignedMinutes > 0;
-			userTeam.Roster.Remove(release);
-			release.AssignedMinutes = 0;
-			release.ContractYearsRemaining = 0;
-			league.FreeAgents.Add(release);
-			if (hadMinutes)
-				Lineup.AssignDefaultMinutes(userTeam);
+			// A normal release: his remaining salary stays on the cap as dead money.
+			RosterMoves.Release(league, userTeam, release);
 		}
 
 		pick.Signed = true;
@@ -246,7 +241,7 @@ public static class DraftManager
 			return;
 		pick.Signed = false;
 		selection.Player.ContractYearsRemaining = 0;
-		selection.Player.Salary = ContractNegotiation.MinSalary;
+		selection.Player.Salary = SalaryCap.MinimumSalary(0);
 		if (!league.FreeAgents.Contains(selection.Player))
 			league.FreeAgents.Add(selection.Player);
 	}
@@ -269,7 +264,7 @@ public static class DraftManager
 		else
 		{
 			player.ContractYearsRemaining = SecondRoundYears;
-			player.Salary = SecondRoundSalary;
+			player.Salary = SecondRoundSalary; // a rookie minimum
 		}
 		player.AssignedMinutes = 0;
 		if (signNow)

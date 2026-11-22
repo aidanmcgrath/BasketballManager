@@ -43,6 +43,9 @@ public static class RosterMoves
 			return;
 
 		bool hadMinutes = player.AssignedMinutes > 0;
+		// The rest of his contract is still owed, and stays on the cap (dead money) until it runs out.
+		if (player.ContractYearsRemaining > 0)
+			team.DeadMoney.Add(new DeadContract(player.FullName, player.Salary, player.ContractYearsRemaining));
 		player.AssignedMinutes = 0;
 		player.ContractYearsRemaining = 0;
 		if (!league.FreeAgents.Contains(player))
@@ -73,15 +76,25 @@ public static class RosterMoves
 	public static (int Years, decimal Salary) InSeasonAsk(Player player, int negotiatorLevel = 0) =>
 		(player.Age <= TwoYearDealMaxAge ? 2 : 1, ContractManager.InSeasonAskingSalary(player, negotiatorLevel));
 
-	/// <summary>Signs a free agent to <paramref name="team"/> at his in-season asking contract. He starts with no minutes.</summary>
+	/// <summary>How <paramref name="team"/> would fit his in-season ask under the cap, or null if it can't.</summary>
+	public static SigningMethod? HowToSign(Team team, Player player, int negotiatorLevel = 0) =>
+		SalaryCap.HowToSign(team, player, InSeasonAsk(player, negotiatorLevel).Salary);
+
+	/// <summary>
+	/// Signs a free agent to <paramref name="team"/> at his in-season asking contract (it must fit under the cap
+	/// rules: cap space, the Mid-Level Exception or a minimum deal). He starts with no minutes.
+	/// </summary>
 	public static void Sign(League league, Team team, Player player, int negotiatorLevel = 0)
 	{
 		if (team.Roster.Count >= FreeAgencyManager.MaxRosterSize)
 			throw new InvalidOperationException("The roster is full.");
+		if (HowToSign(team, player, negotiatorLevel) is not { } method)
+			throw new InvalidOperationException("His contract doesn't fit under the cap.");
 		if (!league.FreeAgents.Remove(player))
 			throw new InvalidOperationException("He isn't a free agent.");
 
 		var (years, salary) = InSeasonAsk(player, negotiatorLevel);
+		SalaryCap.RecordSigning(team, method, salary);
 		player.ContractYearsRemaining = years;
 		player.Salary = salary;
 		player.AssignedMinutes = 0;

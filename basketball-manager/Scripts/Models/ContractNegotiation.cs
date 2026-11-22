@@ -159,7 +159,8 @@ public class ContractNegotiation
 			throw new InvalidOperationException("This negotiation is over.");
 
 		years = Math.Clamp(years, MinYears, MaxYears);
-		salary = Math.Clamp(Math.Round(salary, 1), MinSalary, MaxSalary);
+		// Within his league minimum and the max contract for his experience.
+		salary = SalaryCap.ClampSalary(Player, Math.Round(salary, 1));
 		OffersMade++;
 
 		decimal value = ValueOf(years, salary);

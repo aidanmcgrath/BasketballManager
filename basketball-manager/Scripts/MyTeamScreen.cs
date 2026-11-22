@@ -76,13 +76,24 @@ public partial class MyTeamScreen : BaseScreen
 			});
 		tiles.AddChild(_strategyTile);
 
-		bool tradingOpen = TradeManager.IsTradingOpen(GameSession.League!);
+		// Trades: open until the deadline (highlighted in its last week).
+		var league = GameSession.League!;
+		int? daysLeft = TradeManager.DaysUntilDeadline(league);
+		string deadline = TradeManager.TradeDeadline(_season).ToString("MMM d", CultureInfo.InvariantCulture);
+		string tradeStatus = daysLeft switch
+		{
+			null when _season.Offseason is null && !_season.IsRegularSeasonComplete => $"Trade deadline passed ({deadline})",
+			null => "Open during the regular season",
+			0 => "Trade deadline is today!",
+			1 => $"Trade deadline tomorrow ({deadline})",
+			int days => $"Trade deadline: {deadline} ({days} days)",
+		};
 		tiles.AddChild(MenuTile.Create(
 			"Trades",
 			"Swap players and picks with other teams.",
-			tradingOpen ? "Trade away a player, or trade for one" : "Open during the regular season",
-			highlight: false,
-			onPressed: tradingOpen ? () => ChangeScreen("TradeCenterScreen") : null));
+			tradeStatus,
+			highlight: daysLeft is <= 7,
+			onPressed: daysLeft is not null ? () => ChangeScreen("TradeCenterScreen") : null));
 
 		tiles.AddChild(FreeAgencyTile());
 	}

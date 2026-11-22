@@ -37,6 +37,10 @@ public partial class MainHubScreen : BaseScreen
 		GetNode<Button>("%LeagueButton").Pressed += () => ChangeScreen("LeagueScreen");
 		GetNode<Button>("%CoachButton").Pressed += () => ChangeScreen("CoachOfficeScreen");
 		AddMainMenuButton();
+
+		// Back from a game that moved the calendar into the trade deadline's week.
+		if (TakeTradeDeadlineNotice())
+			Callable.From(() => ShowTradeDeadlineNotice()).CallDeferred();
 	}
 
 	/// <summary>A "Main Menu" button in the top-left corner: saves the game, then goes back to the title screen.</summary>
@@ -283,6 +287,7 @@ public partial class MainHubScreen : BaseScreen
 		{
 			// Skip Forward stays available: it handles injuries itself with Auto-assign.
 			buttons.AddChild(CreateButton("Skip Forward", () => SkipForwardPopup.Show(this, _season, _team, OnSkipForwardChosen)));
+			// (Includes Simulate to Trade Deadline until the deadline arrives.)
 		}
 
 		if (blocked)
@@ -298,10 +303,13 @@ public partial class MainHubScreen : BaseScreen
 	/// Simulates everything through the chosen date (injuries handled with Auto-assign along the way),
 	/// then updates the hub. No results screen, but any injuries or recoveries are reported.
 	/// </summary>
-	private void OnSkipForwardChosen(DateOnly endDate)
+	private void OnSkipForwardChosen(DateOnly endDate, bool toTradeDeadline)
 	{
 		var result = GameSession.SimulateThrough(endDate);
 		GameSession.AutoSave();
+		// Simulating to the deadline on purpose doesn't need a reminder that it's deadline week.
+		if (toTradeDeadline)
+			GameSession.TradeDeadlineWeekReached = false;
 
 		// Reaching the postseason for the first time: Coach Johnson's intro comes first.
 		if (ShouldShowPlayoffIntro())
@@ -311,27 +319,60 @@ public partial class MainHubScreen : BaseScreen
 		}
 		Refresh();
 
-		bool leveledUp = GameSession.RecentLevelsGained > 0;
-		void ShowLevelUp()
-		{
-			if (GameSession.Coach is { } coach)
-				LevelUpPopup.Show(this, coach, () => ChangeScreen("CoachScreen"));
-		}
-
+		// Popups one after another: deadline week, then injuries, then a level-up. Any that sends the user to
+		// another screen stops the rest.
+		var popups = new System.Collections.Generic.List<Func<PopupPanel>>();
+		bool leaving = false;
+		if (TakeTradeDeadlineNotice())
+			popups.Add(() => ShowTradeDeadlineNotice(() => leaving = true));
 		if (!result.Injuries.IsEmpty || result.RotationAutoAssigned)
 		{
-			// The level-up popup follows the injury report (unless the user went off to Game Strategy).
-			bool leaving = false;
-			var report = InjuryReportPopup.Show(this, result.Injuries, _team, result.RotationAutoAssigned, () =>
+			popups.Add(() => InjuryReportPopup.Show(this, result.Injuries, _team, result.RotationAutoAssigned, () =>
 			{
 				leaving = true;
 				ChangeScreen("GameStrategyScreen");
-			});
-			if (leveledUp)
-				report.PopupHide += () => Callable.From(() => { if (!leaving) ShowLevelUp(); }).CallDeferred();
+			}));
 		}
-		else if (leveledUp)
-			ShowLevelUp();
+		if (GameSession.RecentLevelsGained > 0 && GameSession.Coach is { } coach)
+			popups.Add(() => LevelUpPopup.Show(this, coach, () => ChangeScreen("CoachScreen")));
+		ShowInOrder(popups, 0, () => leaving);
+	}
+
+	private void ShowInOrder(System.Collections.Generic.List<Func<PopupPanel>> popups, int index, Func<bool> leaving)
+	{
+		if (index >= popups.Count || leaving())
+			return;
+		var popup = popups[index]();
+		popup.PopupHide += () => Callable.From(() => ShowInOrder(popups, index + 1, leaving)).CallDeferred();
+	}
+
+	/// <summary>True (once) if the calendar has just moved into the trade deadline's week.</summary>
+	private static bool TakeTradeDeadlineNotice()
+	{
+		bool pending = GameSession.TradeDeadlineWeekReached;
+		GameSession.TradeDeadlineWeekReached = false;
+		return pending && GameSession.League is { } league && TradeManager.IsTradingOpen(league);
+	}
+
+	/// <summary>"It's trade deadline week": when the deadline is, with a shortcut to the Trades screen.</summary>
+	private PopupPanel ShowTradeDeadlineNotice(Action? onGoToTrades = null)
+	{
+		var deadline = TradeManager.TradeDeadline(_season);
+		int days = deadline.DayNumber - _season.CurrentDate.DayNumber;
+		string when = days switch
+		{
+			0 => "today",
+			1 => "tomorrow",
+			_ => $"on {deadline.ToString("dddd, MMMM d", CultureInfo.InvariantCulture)} ({days} days from now)",
+		};
+		return ConfirmPopup.Show(this, "Trade Deadline Week",
+			$"This week is the trade deadline: it's {when}. After that, no more trades until next season. " +
+			"Free agents can still be signed after the deadline.",
+			confirmText: "Go to Trades", cancelText: "Later", onConfirm: () =>
+			{
+				onGoToTrades?.Invoke();
+				ChangeScreen("TradeCenterScreen");
+			});
 	}
 
 	/// <summary>

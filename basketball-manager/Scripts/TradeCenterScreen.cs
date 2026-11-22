@@ -46,6 +46,7 @@ public partial class TradeCenterScreen : BaseScreen
 		_title.AddThemeColorOverride("font_color", _team.Colors.TextOnPrimary);
 		_info = GetNode<Label>("%InfoLabel");
 		_info.AddThemeColorOverride("font_color", _team.Colors.TextOnPrimary);
+		_info.GetParent().AddChild(SalaryCapPopup.CreateButton(this, _team));
 		GetNode<Button>("%BackButton").Pressed += OnBackPressed;
 		_content = GetNode<VBoxContainer>("%Content");
 
@@ -76,7 +77,7 @@ public partial class TradeCenterScreen : BaseScreen
 		ClearChildren(_content);
 		_context = new TradeManager.Context(_league);
 		_info.Text = $"Roster: {_team.Roster.Count} / {FreeAgencyManager.MaxRosterSize}   ·   " +
-			$"Payroll: {ContractNegotiation.Money(_team.Payroll)}";
+			$"Payroll: {ContractNegotiation.Money(_team.Payroll)}   ·   {DeadlineText()}";
 		_title.Text = _view switch
 		{
 			View.TradeAway => "Trades  ·  Trade Away a Player",
@@ -86,7 +87,10 @@ public partial class TradeCenterScreen : BaseScreen
 
 		if (!TradeManager.IsTradingOpen(_league))
 		{
-			_content.AddChild(UiTheme.CreateLabel("Trades can only be made during the regular season.", 20, UiTheme.MutedText));
+			string closed = _league.Season.Offseason is null && !_league.Season.IsRegularSeasonComplete
+				? $"The trade deadline ({DeadlineDate()}) has passed. Trading reopens next season."
+				: "Trades can only be made during the regular season, up to the trade deadline.";
+			_content.AddChild(UiTheme.CreateLabel(closed, 20, UiTheme.MutedText));
 			return;
 		}
 
@@ -111,8 +115,26 @@ public partial class TradeCenterScreen : BaseScreen
 	// Menu
 	// ---------------------------------------------------------------------
 
+	private string DeadlineDate() =>
+		TradeManager.TradeDeadline(_league.Season).ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture);
+
+	/// <summary>e.g. "Deadline: Feb 5 (12 days)" or "Deadline: today".</summary>
+	private string DeadlineText() => TradeManager.DaysUntilDeadline(_league) switch
+	{
+		null => "Trade deadline passed",
+		0 => "Deadline: today!",
+		1 => $"Deadline: {DeadlineDate()} (tomorrow)",
+		int days => $"Deadline: {DeadlineDate()} ({days} days)",
+	};
+
 	private void BuildMenu()
 	{
+		var rules = UiTheme.CreateLabel(
+			$"Trade deadline: {DeadlineDate()}. Teams that end up over the cap must match salaries: roughly up to double what they " +
+			"send for small contracts and 125% for big ones, only 110% over the first apron, and no added salary over the second.",
+			14, UiTheme.MutedText, HorizontalAlignment.Center);
+		rules.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+		_content.AddChild(rules);
 		var tiles = MenuTile.CreateGrid();
 		_content.AddChild(tiles);
 		tiles.AddChild(MenuTile.Create("Trade Away a Player",

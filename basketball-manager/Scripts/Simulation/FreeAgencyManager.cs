@@ -26,6 +26,9 @@ public static class FreeAgencyManager
 	/// <summary>Opens talks with every free agent (best first). Talks only actually start when the user makes an offer.</summary>
 	public static void Begin(League league, Offseason offseason, Random random)
 	{
+		// A new salary cap year: every team gets its Mid-Level Exception back.
+		foreach (var team in league.Teams)
+			team.MidLevelUsed = 0;
 		foreach (var player in league.FreeAgents.OrderByDescending(p => p.Overall))
 			offseason.FreeAgentTalks.Add(ContractManager.OpenNegotiation(player, random, freeAgent: true));
 		offseason.FreeAgencyStarted = true;
@@ -39,17 +42,21 @@ public static class FreeAgencyManager
 	{
 		if (userTeam.Roster.Count >= MaxRosterSize)
 			throw new InvalidOperationException("The roster is full.");
+		if (SalaryCap.HowToSign(userTeam, talks.Player, salary) is not { } method)
+			throw new InvalidOperationException("The offer doesn't fit under the salary cap.");
 
 		var reaction = talks.MakeOffer(years, salary);
 		if (talks.Status == NegotiationStatus.Signed)
 		{
+			SalaryCap.RecordSigning(userTeam, method, talks.SignedSalary ?? salary);
 			Move(league, talks.Player, userTeam);
 			return reaction;
 		}
 
 		if (talks.IsOpen && talks.OffersMade <= OffersThatCanLoseThePlayer && random.NextDouble() < SignedElsewhereChance
-			&& PickTeamFor(league, userTeam, talks.Player, random) is { } team)
+			&& PickTeamFor(league, userTeam, talks.Player, talks.AskingSalary, random) is { } team)
 		{
+			SalaryCap.RecordSigning(team, SalaryCap.HowToSign(team, talks.Player, talks.AskingSalary)!.Value, talks.AskingSalary);
 			talks.SignElsewhere(team, talks.AskingYears, talks.AskingSalary);
 			Move(league, talks.Player, team);
 		}
@@ -57,12 +64,26 @@ public static class FreeAgencyManager
 	}
 
 	/// <summary>
-	/// End of the step: each AI team signs the best remaining free agents (favoring positions it's short at)
-	/// until it has <see cref="AiRosterTarget"/> players. Anyone left stays unsigned.
+	/// Fringe free agents (asking no more than this many times their minimum) settle for a one-year minimum
+	/// deal when the only teams with roster spots are over the cap. Better players hold out.
+	/// </summary>
+	private const decimal TakesMinimumUpTo = 3;
+
+	/// <summary>
+	/// End of the step: each AI team signs the best remaining free agents it can fit under the salary cap
+	/// (favoring positions it's short at) until it has <see cref="AiRosterTarget"/> players: at their asking
+	/// price with cap space or the Mid-Level Exception, or else fringe players on minimum deals. Anyone left
+	/// stays unsigned.
 	/// </summary>
 	public static void Finish(League league, Team userTeam, Offseason offseason, Random random)
 	{
 		var asks = offseason.FreeAgentTalks.ToDictionary(t => t.Player);
+		ContractNegotiation TalksWith(Player player)
+		{
+			if (!asks.TryGetValue(player, out var talks))
+				asks[player] = talks = ContractManager.OpenNegotiation(player, random, freeAgent: true);
+			return talks;
+		}
 
 		bool signedSomeone = true;
 		while (signedSomeone)
@@ -72,20 +93,29 @@ public static class FreeAgencyManager
 			foreach (var team in league.Teams.Where(t => t != userTeam && t.Roster.Count < AiRosterTarget)
 				.OrderBy(t => t.Roster.Count).ThenBy(_ => random.Next()).ToList())
 			{
-				var pick = league.FreeAgents
+				var choice = league.FreeAgents
 					.OrderByDescending(p => p.Overall + (NeedsPosition(team, p.Position) ? 4 : 0))
-					.FirstOrDefault();
-				if (pick is null)
-					break;
-
-				var talks = asks.GetValueOrDefault(pick) ?? ContractManager.OpenNegotiation(pick, random, freeAgent: true);
-				if (talks.IsOpen)
-					talks.SignElsewhere(team, talks.AskingYears, talks.AskingSalary);
-				else
+					.Select(p => (Player: p, Talks: TalksWith(p)))
+					.Select(x => (x.Player, x.Talks, Method: SalaryCap.HowToSign(team, x.Player, x.Talks.AskingSalary)))
+					.FirstOrDefault(x => x.Method is not null
+						|| x.Talks.AskingSalary <= SalaryCap.MinimumSalary(x.Player) * TakesMinimumUpTo);
+				if (choice.Player is not { } pick)
 				{
-					pick.ContractYearsRemaining = talks.AskingYears;
-					pick.Salary = talks.AskingSalary;
+					// Nobody it can afford: a fringe player turns up who'll take the minimum (picked up next pass).
+					league.FreeAgents.Add(RosterMoves.GenerateFreeAgent(random));
+					signedSomeone = true;
+					continue;
 				}
+
+				var talks = choice.Talks;
+				var (years, salary, method) = choice.Method is { } fits
+					? (talks.AskingYears, talks.AskingSalary, fits)
+					: (1, SalaryCap.MinimumSalary(pick), SigningMethod.Minimum);
+				SalaryCap.RecordSigning(team, method, salary);
+				if (talks.IsOpen)
+					talks.SignElsewhere(team, years, salary);
+				pick.ContractYearsRemaining = years;
+				pick.Salary = salary;
 				Move(league, pick, team);
 				signedSomeone = true;
 			}
@@ -108,10 +138,10 @@ public static class FreeAgencyManager
 	private static bool NeedsPosition(Team team, Position position) =>
 		team.Roster.Count(p => p.Position == position) < 2;
 
-	/// <summary>An AI team with room for him, preferring one that's short at his position.</summary>
-	private static Team? PickTeamFor(League league, Team userTeam, Player player, Random random) =>
+	/// <summary>An AI team with a roster spot and room under the cap rules for his ask, preferring one that's short at his position.</summary>
+	private static Team? PickTeamFor(League league, Team userTeam, Player player, decimal salary, Random random) =>
 		league.Teams
-			.Where(t => t != userTeam && t.Roster.Count < MaxRosterSize)
+			.Where(t => t != userTeam && t.Roster.Count < MaxRosterSize && SalaryCap.HowToSign(t, player, salary) is not null)
 			.OrderByDescending(t => NeedsPosition(t, player.Position))
 			.ThenBy(_ => random.Next())
 			.FirstOrDefault();

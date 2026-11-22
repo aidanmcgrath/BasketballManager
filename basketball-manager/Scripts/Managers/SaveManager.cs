@@ -135,6 +135,13 @@ public static class SaveManager
 				OffensiveStrategy = team.OffensiveStrategy,
 				DefensiveStrategy = team.DefensiveStrategy,
 				Players = team.Roster.Select(p => ToData(p, playerIds[p])).ToList(),
+				DeadMoney = team.DeadMoney.Count == 0 ? null : team.DeadMoney.Select(d => new DeadMoneyData
+				{
+					PlayerName = d.PlayerName,
+					Salary = d.Salary,
+					YearsRemaining = d.YearsRemaining,
+				}).ToList(),
+				MidLevelUsed = team.MidLevelUsed == 0 ? null : team.MidLevelUsed,
 				// The user's own team is coached by the user (saved above).
 				Coach = team == userTeam || team.HeadCoach is not { } aiCoach ? null : new CoachData
 				{
@@ -299,6 +306,9 @@ public static class SaveManager
 			var team = teams[teamData.Abbreviation];
 			team.OffensiveStrategy = teamData.OffensiveStrategy;
 			team.DefensiveStrategy = teamData.DefensiveStrategy;
+			team.MidLevelUsed = teamData.MidLevelUsed ?? 0;
+			foreach (var dead in teamData.DeadMoney ?? new List<DeadMoneyData>())
+				team.DeadMoney.Add(new DeadContract(dead.PlayerName, dead.Salary, dead.YearsRemaining));
 			// AI head coaches (saves from before coaches existed get new ones; the user's team gets the user).
 			if (teamData.Coach is { } coachData)
 			{
@@ -636,6 +646,19 @@ public static class SaveManager
 
 		/// <summary>The team's head coach (AI teams only), or null for the user's team and older saves.</summary>
 		public CoachData? Coach { get; set; }
+
+		/// <summary>Released players' salaries still on the cap, or null if none (and in older saves).</summary>
+		public List<DeadMoneyData>? DeadMoney { get; set; }
+
+		/// <summary>Mid-Level Exception used this cap year, or null if none.</summary>
+		public decimal? MidLevelUsed { get; set; }
+	}
+
+	private class DeadMoneyData
+	{
+		public string PlayerName { get; set; } = "";
+		public decimal Salary { get; set; }
+		public int YearsRemaining { get; set; }
 	}
 
 	private class PlayerData

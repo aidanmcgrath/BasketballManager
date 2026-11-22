@@ -28,8 +28,14 @@ public class Team
 	/// <summary>e.g. "Houston Rockets".</summary>
 	public string FullName => $"{City} {Name}";
 
-	/// <summary>Combined salary of every rostered player, in millions.</summary>
-	public decimal Payroll => Roster.Sum(p => p.Salary);
+	/// <summary>Salary counting against the cap, in millions (see <see cref="SalaryCap.Payroll"/>; includes dead money).</summary>
+	public decimal Payroll => SalaryCap.Payroll(this);
+
+	/// <summary>Salaries still owed to players this team released (they count against the cap).</summary>
+	public List<DeadContract> DeadMoney { get; } = new();
+
+	/// <summary>How much of this season's Mid-Level Exception has been used (resets when free agency opens).</summary>
+	public decimal MidLevelUsed { get; set; }
 
 	/// <summary>
 	/// The team's overall rating: a weighted average of its top 10 players by OVR, with the best five
