@@ -122,6 +122,7 @@ public static class SaveManager
 				LastName = coach.LastName,
 				HasSeenPlayoffIntro = coach.HasSeenPlayoffIntro,
 				HasSeenFreeAgencyTip = coach.HasSeenFreeAgencyTip ? true : null,
+				HasSeenNewSeasonTalk = coach.HasSeenNewSeasonTalk ? true : null,
 				TutorialStep = coach.TutorialStep,
 				Experience = coach.Experience,
 				Perks = coach.PerkLevels.Where(kv => kv.Value > 0).ToDictionary(kv => kv.Key, kv => kv.Value),
@@ -418,6 +419,8 @@ public static class SaveManager
 		{
 			HasSeenPlayoffIntro = file.Coach.HasSeenPlayoffIntro,
 			HasSeenFreeAgencyTip = file.Coach.HasSeenFreeAgencyTip ?? false,
+			// Older saves didn't record it: anyone past their first season has already had the talk.
+			HasSeenNewSeasonTalk = file.Coach.HasSeenNewSeasonTalk ?? file.SeasonStartYear > LeagueFactory.FirstSeasonStartYear,
 			// Saves from before the tour existed have already played past it.
 			TutorialStep = file.Coach.TutorialStep ?? TutorialStep.Done,
 		};
@@ -625,6 +628,9 @@ public static class SaveManager
 		public string FirstName { get; set; } = "";
 		public string LastName { get; set; } = "";
 		public bool HasSeenPlayoffIntro { get; set; }
+
+		/// <summary>True once the new-season talk has been shown, or null (not yet, or an older save).</summary>
+		public bool? HasSeenNewSeasonTalk { get; set; }
 
 		/// <summary>True once the in-season free agency tip has been shown, or null (not yet, or an older save).</summary>
 		public bool? HasSeenFreeAgencyTip { get; set; }

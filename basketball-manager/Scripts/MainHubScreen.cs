@@ -26,6 +26,8 @@ public partial class MainHubScreen : BaseScreen
 			return;
 		}
 
+		SetUpBackdrop();
+
 		GetNode<PanelContainer>("%NextGameCard").AddThemeStyleboxOverride("panel", UiTheme.CreateBox(
 			UiTheme.PopupBackground, cornerRadius: 10, paddingHorizontal: 32, paddingVertical: 24, border: UiTheme.Border));
 
@@ -41,6 +43,42 @@ public partial class MainHubScreen : BaseScreen
 		// Back from a game that moved the calendar into the trade deadline's week.
 		if (TakeTradeDeadlineNotice())
 			Callable.From(() => ShowTradeDeadlineNotice()).CallDeferred();
+	}
+
+	/// <summary>
+	/// The office backdrop with a dark top-to-bottom fade over it (like the title screen's): darkest behind the
+	/// date at the top (over the bright ceiling lights) and the buttons at the bottom (over the desk), lighter
+	/// through the middle where the room shows around the next-game card. The header text gets a dark outline too.
+	/// </summary>
+	private void SetUpBackdrop()
+	{
+		var dark = new Color(0.03f, 0.04f, 0.07f);
+		GetNode<TextureRect>("%Shade").Texture = new GradientTexture2D
+		{
+			Gradient = new Gradient
+			{
+				Offsets = new[] { 0f, 0.22f, 0.5f, 0.8f, 1f },
+				Colors = new[]
+				{
+					dark with { A = 0.78f },
+					dark with { A = 0.5f },
+					dark with { A = 0.35f },
+					dark with { A = 0.5f },
+					dark with { A = 0.75f },
+				},
+			},
+			FillFrom = new Vector2(0, 0),
+			FillTo = new Vector2(0, 1),
+			Width = 4,
+			Height = 256,
+		};
+
+		foreach (var name in new[] { "%DateLabel", "%SeasonLabel", "%RecordLabel" })
+		{
+			var label = GetNode<Label>(name);
+			label.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.85f));
+			label.AddThemeConstantOverride("outline_size", 5);
+		}
 	}
 
 	/// <summary>A "Main Menu" button in the top-left corner: saves the game, then goes back to the title screen.</summary>
@@ -543,10 +581,25 @@ public partial class MainHubScreen : BaseScreen
 		content.AddChild(buttons);
 
 		var screen = ScreenFor(offseason.Stage);
-		var next = CreateButton(screen is null ? $"{offseason.Stage.DisplayName()}: Coming Soon" : $"Continue: {offseason.Stage.DisplayName()}",
-			() => ChangeScreen(screen!));
+		Button next;
+		if (offseason.Stage == OffseasonStage.NewSeason && GameSession.Coach is { HasSeenNewSeasonTalk: true })
+		{
+			// Coach Johnson's new-season talk only comes the first time: after that, straight into the season.
+			int year = _season.StartYear + 1;
+			next = CreateButton($"Start the {year}-{(year + 1) % 100:00} Season", () =>
+			{
+				GameSession.StartNewSeason();
+				GameSession.AutoSave();
+				ChangeScreen("MainHub");
+			});
+		}
+		else
+		{
+			next = CreateButton(screen is null ? $"{offseason.Stage.DisplayName()}: Coming Soon" : $"Continue: {offseason.Stage.DisplayName()}",
+				() => ChangeScreen(screen!));
+			next.Disabled = screen is null;
+		}
 		next.CustomMinimumSize = new Vector2(320, 56);
-		next.Disabled = screen is null;
 		buttons.AddChild(next);
 
 		if (offseason.Stage > OffseasonStage.Awards && offseason.Awards.Count > 0)

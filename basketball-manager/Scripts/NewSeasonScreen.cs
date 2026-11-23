@@ -3,6 +3,7 @@ using System.Collections.Generic;
 /// <summary>
 /// The last step of the offseason: Coach Johnson looks back on last season, tells the user they've got it
 /// from here (and that he's around if they need anything). Finishing the conversation starts the new season.
+/// Shown only the first time; after that the hub's button starts the season directly.
 /// </summary>
 public partial class NewSeasonScreen : CoachConversationScreen
 {
@@ -52,6 +53,9 @@ public partial class NewSeasonScreen : CoachConversationScreen
 
 	protected override void OnFinished()
 	{
+		// He only gives this talk once; later offseasons go straight to the new season (see MainHubScreen).
+		if (GameSession.Coach is { } coach)
+			coach.HasSeenNewSeasonTalk = true;
 		GameSession.StartNewSeason();
 		GameSession.AutoSave();
 		ChangeScreen("MainHub");

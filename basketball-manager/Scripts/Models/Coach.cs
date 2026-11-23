@@ -19,6 +19,9 @@ public class Coach
 	/// <summary>True once the assistant coach has explained the playoffs (shown the first time the team qualifies).</summary>
 	public bool HasSeenPlayoffIntro { get; set; }
 
+	/// <summary>True once Coach Johnson's new-season talk has been shown (only before the first new season).</summary>
+	public bool HasSeenNewSeasonTalk { get; set; }
+
 	/// <summary>True once Coach Johnson has explained the in-season free agent list (shown the first visit).</summary>
 	public bool HasSeenFreeAgencyTip { get; set; }
 
