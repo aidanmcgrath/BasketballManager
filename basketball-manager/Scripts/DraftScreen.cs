@@ -403,6 +403,8 @@ public partial class DraftScreen : BaseScreen
 	{
 		ClearChildren(_prospectHeader);
 		_prospectHeader.AddChild(ProspectHeaderRow());
+		// Clicking a row rebuilds the list: stay scrolled where the user was.
+		UiTheme.PreserveScroll(_prospectList.GetParent<ScrollContainer>());
 		ClearChildren(_prospectList);
 		// Ties (e.g. equal scouted midpoints) go to the better projection.
 		var available = Sort.Apply(_draft.Available.Where(p => _positionFilter is null || p.Player.Position == _positionFilter),

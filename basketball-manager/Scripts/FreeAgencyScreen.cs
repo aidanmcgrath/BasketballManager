@@ -244,6 +244,8 @@ public partial class FreeAgencyScreen : BaseScreen
 	{
 		ClearChildren(_poolHeader);
 		_poolHeader.AddChild(PoolHeaderRow());
+		// Clicking a row rebuilds the list: stay scrolled where the user was.
+		UiTheme.PreserveScroll(_pool.GetParent<ScrollContainer>());
 		ClearChildren(_pool);
 		var filtered = _offseason.FreeAgentTalks.Where(t => _positionFilter is null || t.Player.Position == _positionFilter).ToList();
 		var talks = Sort.Apply(filtered.Where(t => t.IsOpen), SortKey, t => t.Player.Overall)

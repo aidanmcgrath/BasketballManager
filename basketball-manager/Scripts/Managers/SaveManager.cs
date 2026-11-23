@@ -121,6 +121,7 @@ public static class SaveManager
 				FirstName = coach.FirstName,
 				LastName = coach.LastName,
 				HasSeenPlayoffIntro = coach.HasSeenPlayoffIntro,
+				HasSeenFreeAgencyTip = coach.HasSeenFreeAgencyTip ? true : null,
 				TutorialStep = coach.TutorialStep,
 				Experience = coach.Experience,
 				Perks = coach.PerkLevels.Where(kv => kv.Value > 0).ToDictionary(kv => kv.Key, kv => kv.Value),
@@ -416,6 +417,7 @@ public static class SaveManager
 		var coach = new Coach(file.Coach.FirstName, file.Coach.LastName)
 		{
 			HasSeenPlayoffIntro = file.Coach.HasSeenPlayoffIntro,
+			HasSeenFreeAgencyTip = file.Coach.HasSeenFreeAgencyTip ?? false,
 			// Saves from before the tour existed have already played past it.
 			TutorialStep = file.Coach.TutorialStep ?? TutorialStep.Done,
 		};
@@ -623,6 +625,9 @@ public static class SaveManager
 		public string FirstName { get; set; } = "";
 		public string LastName { get; set; } = "";
 		public bool HasSeenPlayoffIntro { get; set; }
+
+		/// <summary>True once the in-season free agency tip has been shown, or null (not yet, or an older save).</summary>
+		public bool? HasSeenFreeAgencyTip { get; set; }
 
 		/// <summary>First-game tour progress, or null in older saves (treated as finished).</summary>
 		public TutorialStep? TutorialStep { get; set; }

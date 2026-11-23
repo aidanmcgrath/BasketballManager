@@ -81,7 +81,8 @@ public static class SalaryCapPopup
 			? $"Luxury tax bill at this payroll: {ContractNegotiation.Money(tax)}"
 			: $"Luxury tax: none ({ContractNegotiation.Money(SalaryCap.TaxLine - payroll)} below the tax line)."));
 		if (payroll < SalaryCap.Floor)
-			content.AddChild(Line($"Below the salary floor: the {ContractNegotiation.Money(SalaryCap.Floor - payroll)} shortfall is paid to your players at season's end."));
+			content.AddChild(Line($"Below the salary floor by {ContractNegotiation.Money(SalaryCap.Floor - payroll)}. (In the NBA the " +
+				"shortfall is paid to the team's players at season's end; there's no penalty here.)"));
 
 		var dead = team.DeadMoney.Where(d => d.YearsRemaining > 0).ToList();
 		if (dead.Count > 0)

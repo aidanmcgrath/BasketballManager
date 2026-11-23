@@ -19,6 +19,9 @@ public class Coach
 	/// <summary>True once the assistant coach has explained the playoffs (shown the first time the team qualifies).</summary>
 	public bool HasSeenPlayoffIntro { get; set; }
 
+	/// <summary>True once Coach Johnson has explained the in-season free agent list (shown the first visit).</summary>
+	public bool HasSeenFreeAgencyTip { get; set; }
+
 	/// <summary>Where the user is in Coach Johnson's first-game tour (<see cref="TutorialStep.Done"/> once finished or skipped).</summary>
 	public TutorialStep TutorialStep { get; set; } = TutorialStep.OpenRoster;
 

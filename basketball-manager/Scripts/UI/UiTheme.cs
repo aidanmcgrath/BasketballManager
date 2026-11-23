@@ -38,6 +38,32 @@ public static class UiTheme
 		return tag;
 	}
 
+	/// <summary>
+	/// Sets <paramref name="scroll"/> to <paramref name="value"/> once its (rebuilt) contents have been laid out.
+	/// Setting it straight away doesn't stick: until the new rows are sized, there's nothing to scroll.
+	/// </summary>
+	public static void RestoreScroll(ScrollContainer? scroll, int value)
+	{
+		if (scroll is null || value <= 0 || !scroll.IsInsideTree())
+			return;
+		// Layout finishes by the end of this frame, so the next frame's process step is late enough.
+		scroll.GetTree().Connect(SceneTree.SignalName.ProcessFrame, Callable.From(() =>
+		{
+			if (GodotObject.IsInstanceValid(scroll))
+				scroll.ScrollVertical = value;
+		}), (uint)GodotObject.ConnectFlags.OneShot);
+	}
+
+	/// <summary>
+	/// Call before rebuilding a list's rows (e.g. after clicking one to select it): keeps the list scrolled
+	/// where it was instead of jumping back to the top.
+	/// </summary>
+	public static void PreserveScroll(ScrollContainer? scroll)
+	{
+		if (scroll is not null)
+			RestoreScroll(scroll, scroll.ScrollVertical);
+	}
+
 	/// <summary>A muted "(R)" after a rookie's name. Hovering explains it.</summary>
 	public static Label CreateRookieTag(int fontSize = 15)
 	{

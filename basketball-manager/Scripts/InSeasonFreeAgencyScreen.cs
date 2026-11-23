@@ -45,6 +45,7 @@ public partial class InSeasonFreeAgencyScreen : BaseScreen
 			UiTheme.CreateBox(_team.Colors.Primary, cornerRadius: 6, paddingHorizontal: 12, paddingVertical: 8));
 		var title = GetNode<Label>("%TitleLabel");
 		title.Text = "Free Agency";
+		title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
 		title.AddThemeColorOverride("font_color", _team.Colors.TextOnPrimary);
 		_info = GetNode<Label>("%InfoLabel");
 		_info.AddThemeColorOverride("font_color", _team.Colors.TextOnPrimary);
@@ -52,12 +53,9 @@ public partial class InSeasonFreeAgencyScreen : BaseScreen
 		GetNode<Button>("%BackButton").Pressed += () => ChangeScreen("MyTeamScreen");
 
 		var content = GetNode<VBoxContainer>("%Content");
-		content.AddChild(UiTheme.CreateLabel(
-			"Players not on a team: mostly young players who just missed a roster and veterans past their prime. " +
-			"In-season free agents sign for their asking contract and join with no minutes. Over the cap, a contract " +
-			"has to fit your Mid-Level Exception or be a minimum deal.",
-			15, UiTheme.MutedText));
+		// Wraps to the screen width (an unwrapped label would stretch the whole page past the screen).
 		_capLine = UiTheme.CreateLabel("", 15, UiTheme.Text);
+		_capLine.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 		content.AddChild(_capLine);
 
 		_filters = new HBoxContainer();
@@ -75,6 +73,22 @@ public partial class InSeasonFreeAgencyScreen : BaseScreen
 		scroll.AddChild(_rows);
 
 		Refresh();
+		ShowFirstVisitTip();
+	}
+
+	/// <summary>The first time here, Coach Johnson explains what the free agent list is for.</summary>
+	private void ShowFirstVisitTip()
+	{
+		if (GameSession.Coach is not { HasSeenFreeAgencyTip: false } coach)
+			return;
+		CoachTip.Show(this, TipCorner.BottomRight, 620, Tutorial.Confident, Tutorial.FreeAgencyText,
+			"Got It", () =>
+			{
+				coach.HasSeenFreeAgencyTip = true;
+				GameSession.AutoSave();
+				CoachTip.Clear(this);
+			},
+			fontSize: 18, imageSize: new Vector2(150, 180));
 	}
 
 	private void Refresh()
@@ -167,6 +181,8 @@ public partial class InSeasonFreeAgencyScreen : BaseScreen
 	{
 		ClearChildren(_header);
 		_header.AddChild(HeaderRow());
+		// Signing someone rebuilds the list: stay scrolled where the user was.
+		UiTheme.PreserveScroll(_rows.GetParent<ScrollContainer>());
 		ClearChildren(_rows);
 		var players = Sort.Apply(_league.FreeAgents.Where(p => _positionFilter is null || p.Position == _positionFilter),
 			SortKey, p => p.Overall).ToList();

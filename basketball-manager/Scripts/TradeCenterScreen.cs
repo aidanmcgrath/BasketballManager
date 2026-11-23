@@ -34,6 +34,10 @@ public partial class TradeCenterScreen : BaseScreen
 	private Label _title = null!;
 	private Label _info = null!;
 
+	/// <summary>The player list's scroll area (rebuilt with the screen), and whether the next rebuild keeps its position.</summary>
+	private ScrollContainer? _playerScroll;
+	private bool _keepPlayerScroll;
+
 	public override void _Ready()
 	{
 		// Normally reached from My Team. The fallbacks let this scene be run on its own with F6.
@@ -44,6 +48,8 @@ public partial class TradeCenterScreen : BaseScreen
 			UiTheme.CreateBox(_team.Colors.Primary, cornerRadius: 6, paddingHorizontal: 12, paddingVertical: 8));
 		_title = GetNode<Label>("%TitleLabel");
 		_title.AddThemeColorOverride("font_color", _team.Colors.TextOnPrimary);
+		// The header also holds roster, payroll, deadline and the Salary Cap button: a long title shortens rather than widening the page.
+		_title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
 		_info = GetNode<Label>("%InfoLabel");
 		_info.AddThemeColorOverride("font_color", _team.Colors.TextOnPrimary);
 		_info.GetParent().AddChild(SalaryCapPopup.CreateButton(this, _team));
@@ -74,6 +80,13 @@ public partial class TradeCenterScreen : BaseScreen
 
 	private void Refresh()
 	{
+		// Selecting a player rebuilds the whole screen: keep the list scrolled where it was.
+		int playerScroll = _keepPlayerScroll && _playerScroll is not null && IsInstanceValid(_playerScroll)
+			? _playerScroll.ScrollVertical
+			: 0;
+		_keepPlayerScroll = false;
+		_playerScroll = null;
+
 		ClearChildren(_content);
 		_context = new TradeManager.Context(_league);
 		_info.Text = $"Roster: {_team.Roster.Count} / {FreeAgencyManager.MaxRosterSize}   ·   " +
@@ -100,6 +113,7 @@ public partial class TradeCenterScreen : BaseScreen
 			case View.TradeAway: BuildTradeAway(); break;
 			case View.TradeFor: BuildTradeFor(); break;
 		}
+		UiTheme.RestoreScroll(_playerScroll, playerScroll);
 	}
 
 	private static void ClearChildren(Node node)
@@ -147,12 +161,22 @@ public partial class TradeCenterScreen : BaseScreen
 		var picks = _context.PicksOwnedBy(_team);
 		_content.AddChild(new Control { CustomMinimumSize = new Vector2(0, 10) });
 		_content.AddChild(UiTheme.CreateLabel("YOUR DRAFT PICKS", 14, UiTheme.MutedText, HorizontalAlignment.Center));
-		_content.AddChild(UiTheme.CreateLabel(
+		_content.AddChild(Wrap(UiTheme.CreateLabel(
 			picks.Count == 0 ? "None (all traded)" : string.Join("     ", picks.Select(_context.Describe)),
-			16, UiTheme.Text, HorizontalAlignment.Center));
-		_content.AddChild(UiTheme.CreateLabel(
+			16, UiTheme.Text, HorizontalAlignment.Center)));
+		_content.AddChild(Wrap(UiTheme.CreateLabel(
 			"Picks for the next two drafts can be traded. A pick's value depends on where its original team is likely to finish.",
-			14, UiTheme.MutedText, HorizontalAlignment.Center));
+			14, UiTheme.MutedText, HorizontalAlignment.Center)));
+	}
+
+	/// <summary>
+	/// Lets a label wrap to its container's width. Long unwrapped labels make their container (and the page)
+	/// as wide as the text, pushing the screen past the window edge.
+	/// </summary>
+	private static Label Wrap(Label label)
+	{
+		label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+		return label;
 	}
 
 	// ---------------------------------------------------------------------
@@ -264,6 +288,7 @@ public partial class TradeCenterScreen : BaseScreen
 		row.Pressed += () =>
 		{
 			_selected = player;
+			_keepPlayerScroll = true;
 			Callable.From(Refresh).CallDeferred();
 		};
 
@@ -300,6 +325,7 @@ public partial class TradeCenterScreen : BaseScreen
 		var (listCard, details) = TwoColumns("Your Players");
 		listCard.AddChild(HeaderRow(AwayColumns, AwaySort));
 		var list = ScrollList(listCard);
+		_playerScroll = list.GetParent<ScrollContainer>();
 		int i = 0;
 		foreach (var player in AwaySort.Apply(_team.Roster, (p, column) => SortKey(p, _team, column), p => p.Overall))
 		{
@@ -319,9 +345,9 @@ public partial class TradeCenterScreen : BaseScreen
 		}
 
 		details.AddChild(UiTheme.CreateLabel($"Offers for {selected.FullName}", 22, UiTheme.Accent));
-		details.AddChild(UiTheme.CreateLabel(
+		details.AddChild(Wrap(UiTheme.CreateLabel(
 			$"{selected.Position.DisplayName()}  ·  Age {selected.Age}  ·  {selected.Overall} OVR  ·  {selected.SalaryDisplay}, {selected.ContractDisplay}",
-			15, UiTheme.MutedText));
+			15, UiTheme.MutedText)));
 
 		var offers = GameSession.TradeOffersFor(selected).Where(o => TradeManager.IsStillValid(_league, _team, o)).ToList();
 		if (offers.Count == 0)
@@ -348,6 +374,7 @@ public partial class TradeCenterScreen : BaseScreen
 		listCard.AddChild(HeaderRow(ForColumns, ForSort, ForSortable));
 
 		var list = ScrollList(listCard);
+		_playerScroll = list.GetParent<ScrollContainer>();
 		int i = 0;
 		foreach (var (player, team) in TopPlayers())
 		{
@@ -367,9 +394,9 @@ public partial class TradeCenterScreen : BaseScreen
 		}
 
 		details.AddChild(NameCell(selected, owner, 24));
-		details.AddChild(UiTheme.CreateLabel(
+		details.AddChild(Wrap(UiTheme.CreateLabel(
 			$"{owner.FullName}  ·  {selected.Position.DisplayName()}  ·  Age {selected.Age}  ·  {selected.Overall} OVR  ·  {selected.SalaryDisplay}, {selected.ContractDisplay}",
-			15, UiTheme.MutedText));
+			15, UiTheme.MutedText)));
 
 		var response = GameSession.AskAboutPlayer(selected);
 		var quote = UiTheme.CreateLabel($"\"{response.Message}\"", 17, response.Refused ? UiTheme.Injury : UiTheme.Text);
@@ -473,21 +500,27 @@ public partial class TradeCenterScreen : BaseScreen
 		return card;
 	}
 
-	/// <summary>One line per player ("Name (R)  ·  SF  ·  24 yrs  ·  78 OVR") and per pick.</summary>
+	/// <summary>
+	/// Per player: "Name (R)  78 OVR", with "SF · 24 yrs · $12.0M, 3 yrs" underneath (two lines, so offer
+	/// cards fit the narrower details column). Per pick: one line.
+	/// </summary>
 	private IEnumerable<Control> AssetLines(TradePackage package, Team owner)
 	{
 		foreach (var player in package.Players.OrderByDescending(p => p.Overall))
 		{
-			var line = new HBoxContainer();
-			line.AddThemeConstantOverride("separation", 10);
-			line.AddChild(NameCell(player, owner));
-			line.AddChild(UiTheme.CreateLabel(
-				$"{player.Position.Abbreviation()}  ·  {player.Age} yrs  ·  {player.SalaryDisplay}, {player.ContractDisplay}", FontSize, UiTheme.MutedText));
-			line.AddChild(UiTheme.CreateLabel($"{player.Overall} OVR", FontSize, UiTheme.RatingColor(player.Overall)));
-			yield return line;
+			var block = new VBoxContainer();
+			block.AddThemeConstantOverride("separation", 0);
+			var top = new HBoxContainer();
+			top.AddThemeConstantOverride("separation", 10);
+			top.AddChild(NameCell(player, owner));
+			top.AddChild(UiTheme.CreateLabel($"{player.Overall} OVR", FontSize, UiTheme.RatingColor(player.Overall)));
+			block.AddChild(top);
+			block.AddChild(Wrap(UiTheme.CreateLabel(
+				$"{player.Position.Abbreviation()}  ·  {player.Age} yrs  ·  {player.SalaryDisplay}, {player.ContractDisplay}", 14, UiTheme.MutedText)));
+			yield return block;
 		}
 		foreach (var pick in package.Picks)
-			yield return UiTheme.CreateLabel("Pick: " + _context.Describe(pick), FontSize, UiTheme.Text);
+			yield return Wrap(UiTheme.CreateLabel("Pick: " + _context.Describe(pick), FontSize, UiTheme.Text));
 	}
 
 	private static string Summary(TradePackage package, TradeManager.Context context) =>

@@ -267,6 +267,8 @@ public partial class RosterScreen : BaseScreen
 	private void BuildPlayerRows()
 	{
 		var rows = GetNode<VBoxContainer>("%RosterRows");
+		// Releasing someone or re-sorting rebuilds the rows: stay scrolled where the user was.
+		UiTheme.PreserveScroll(rows.GetParent<ScrollContainer>());
 		ClearChildren(rows);
 		var players = SortedRoster();
 		var today = UiTheme.GameDate;

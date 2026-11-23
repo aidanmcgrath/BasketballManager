@@ -30,6 +30,8 @@ public static class LeagueFactory
 			// Veterans get a made-up record of their seasons before the game starts.
 			foreach (var player in team.Roster)
 				CareerHistoryGenerator.Generate(player, random);
+			// No team starts under the salary floor: made-up contracts are bumped up (real players' aren't).
+			SalaryCap.RaiseToFloor(team, team.Roster.Except(realPlayers));
 			Lineup.AssignDefaultMinutes(team);
 			// Every team (including the user's, until they change it) starts with the offense that suits its roster.
 			team.OffensiveStrategy = OffensiveStrategies.BestFit(team, ScheduleGenerator.OpeningDay(FirstSeasonStartYear));

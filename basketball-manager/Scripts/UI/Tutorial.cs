@@ -80,6 +80,13 @@ public static class Tutorial
 	public static string PlayFirstGameText =>
 		$"Click the Simulate Game button. Go get 'em, {CoachName}!";
 
+	/// <summary>Shown the first time the user opens the in-season free agent list.</summary>
+	public static string FreeAgencyText =>
+		"This is the Free Agent list. These players are not currently on a team, and are mostly aging veterans or young " +
+		"players who just missed a roster spot. These players can be useful when one of your players suffers a severe injury " +
+		"or is just simply underperforming. One catch, you can only sign them for their asking contract, no negotiation. " +
+		"Younger guys are usually cheap, but older, better veterans may look for more cash.";
+
 	public static string WrapUpText =>
 		"And that's your first game in the books! You know the basics now: check your roster, set your rotation " +
 		"and strategy, and play. I'll pop in from time to time to explain new things as they come up. Good luck out there, " +

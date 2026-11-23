@@ -228,6 +228,28 @@ public static class SalaryCap
 		: sent <= TradeLargeLimit ? sent + TradeMidAllowance
 		: 1.25m * sent + TradeBuffer;
 
+	/// <summary>
+	/// Brings a team up to the salary floor by paying <paramref name="eligible"/> players more (split evenly,
+	/// each up to his max contract, and with <paramref name="maxRaise"/> no more than that share above his
+	/// current salary). Stops short if they all hit their limit; the rest of the shortfall is then paid to the
+	/// players as a lump sum (as in the NBA), which has no effect in the game. Used for AI teams' new signings,
+	/// and for made-up contracts when a league is created.
+	/// </summary>
+	public static void RaiseToFloor(Team team, IEnumerable<Player> eligible, decimal? maxRaise = null)
+	{
+		var limits = eligible.Distinct().Where(team.Roster.Contains).Where(p => p.ContractYearsRemaining > 0)
+			.ToDictionary(p => p, p => Math.Min(MaxSalary(p), maxRaise is { } raise ? Math.Round(p.Salary * (1 + raise), 1) : decimal.MaxValue));
+		while (Payroll(team) < Floor)
+		{
+			var canRaise = limits.Where(kv => kv.Key.Salary < kv.Value).Select(kv => kv.Key).ToList();
+			if (canRaise.Count == 0)
+				return;
+			decimal share = Math.Ceiling((Floor - Payroll(team)) / canRaise.Count * 10) / 10;
+			foreach (var player in canRaise)
+				player.Salary = Math.Min(limits[player], player.Salary + share);
+		}
+	}
+
 	/// <summary>Dead money runs down a season at a time (called when contracts tick over in the offseason).</summary>
 	public static void AdvanceDeadMoney(IEnumerable<Team> teams)
 	{

@@ -70,6 +70,13 @@ public static class FreeAgencyManager
 	private const decimal TakesMinimumUpTo = 3;
 
 	/// <summary>
+	/// A team under the floor with a full roster may cut up to this many cheap players (paid no more than this
+	/// multiple of their minimum) to sign better free agents.
+	/// </summary>
+	private const int MaxFloorCuts = 3;
+	private const decimal MaxCutSalaryMultiple = 2;
+
+	/// <summary>
 	/// End of the step: each AI team signs the best remaining free agents it can fit under the salary cap
 	/// (favoring positions it's short at) until it has <see cref="AiRosterTarget"/> players: at their asking
 	/// price with cap space or the Mid-Level Exception, or else fringe players on minimum deals. Anyone left
@@ -85,13 +92,29 @@ public static class FreeAgencyManager
 			return talks;
 		}
 
+		// Who each AI team signed this offseason (including players who signed while the user was negotiating).
+		var signedBy = new Dictionary<Team, List<Player>>();
+		List<Player> Signed(Team team)
+		{
+			if (!signedBy.TryGetValue(team, out var list))
+			{
+				signedBy[team] = list = offseason.FreeAgentTalks
+					.Where(t => t.SignedWith == team && team.Roster.Contains(t.Player))
+					.Select(t => t.Player)
+					.ToList();
+			}
+			return list;
+		}
+
 		bool signedSomeone = true;
 		while (signedSomeone)
 		{
 			signedSomeone = false;
-			// Teams with the fewest players pick first, one signing at a time, so the best players spread around.
+			// Teams under the salary floor pick first (they have the cap room to spend on the best players), then
+			// teams with the fewest players, one signing at a time, so the best players spread around.
 			foreach (var team in league.Teams.Where(t => t != userTeam && t.Roster.Count < AiRosterTarget)
-				.OrderBy(t => t.Roster.Count).ThenBy(_ => random.Next()).ToList())
+				.OrderByDescending(t => t.Payroll < SalaryCap.Floor)
+				.ThenBy(t => t.Roster.Count).ThenBy(_ => random.Next()).ToList())
 			{
 				var choice = league.FreeAgents
 					.OrderByDescending(p => p.Overall + (NeedsPosition(team, p.Position) ? 4 : 0))
@@ -117,12 +140,61 @@ public static class FreeAgencyManager
 				pick.ContractYearsRemaining = years;
 				pick.Salary = salary;
 				Move(league, pick, team);
+				if (!Signed(team).Contains(pick))
+					Signed(team).Add(pick);
 				signedSomeone = true;
 			}
 		}
 
+		foreach (var team in league.Teams.Where(t => t != userTeam && t.Payroll < SalaryCap.Floor))
+			ReachSalaryFloor(league, team, Signed(team), TalksWith);
+
 		foreach (var team in league.Teams.Where(t => t != userTeam))
 			Lineup.AssignDefaultMinutes(team);
+	}
+
+	/// <summary>
+	/// An AI team under the salary floor spends up to it: first by signing the best free agents it can afford
+	/// while it has roster spots, then (if it's still short) by paying the players it signed this offseason
+	/// more, as real teams do with short deals. Raises stop at each player's max contract.
+	/// </summary>
+	private static void ReachSalaryFloor(League league, Team team, List<Player> signings, Func<Player, ContractNegotiation> talksWith)
+	{
+		int cuts = 0;
+		while (team.Payroll < SalaryCap.Floor)
+		{
+			var pick = league.FreeAgents
+				.Where(p => SalaryCap.HowToSign(team, p, talksWith(p).AskingSalary) is not null)
+				.OrderByDescending(p => p.Overall)
+				.FirstOrDefault();
+			if (pick is null)
+				break;
+
+			// A full roster cuts a cheap end-of-bench player to make room for someone better (his salary stays on
+			// the cap as dead money, so payroll still goes up by the new contract).
+			if (team.Roster.Count >= MaxRosterSize)
+			{
+				var cut = team.Roster
+					.Where(p => p.Salary <= SalaryCap.MinimumSalary(p) * MaxCutSalaryMultiple && p.Overall < pick.Overall)
+					.OrderBy(p => p.Overall)
+					.FirstOrDefault();
+				if (cut is null || cuts >= MaxFloorCuts)
+					break;
+				RosterMoves.Release(league, team, cut);
+				cuts++;
+			}
+			var talks = talksWith(pick);
+			SalaryCap.RecordSigning(team, SalaryCap.HowToSign(team, pick, talks.AskingSalary)!.Value, talks.AskingSalary);
+			if (talks.IsOpen)
+				talks.SignElsewhere(team, talks.AskingYears, talks.AskingSalary);
+			pick.ContractYearsRemaining = talks.AskingYears;
+			pick.Salary = talks.AskingSalary;
+			Move(league, pick, team);
+			signings.Add(pick);
+		}
+
+		// Still short: spread the gap over this offseason's signings, up to half again what each asked.
+		SalaryCap.RaiseToFloor(team, signings, maxRaise: 0.5m);
 	}
 
 	/// <summary>Moves a free agent onto a team (with no minutes yet).</summary>
