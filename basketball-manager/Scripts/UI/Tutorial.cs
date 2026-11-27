@@ -49,13 +49,24 @@ public static class Tutorial
 	public static string OpenStrategyHubText =>
 		"Now for the fun part: the game plan. Head into My Team.";
 
+	/// <summary>On the roster, before the player card: what the Morale column means (shown with a Next button).</summary>
+	public static string MoraleText =>
+		"See that Morale column? That's how happy each guy is, and happy players play better. Wins lift it, losses " +
+		"drag it down, and your best players expect real minutes, so they'll sour if they're stuck on the bench. " +
+		"You may notice it's a bit low right now... the players aren't exactly thrilled to have someone with so little " +
+		"experience as their head coach, but hey, I'm sure you'll win them over.";
+
 	public static string ViewPlayerText =>
 		"Here's the whole roster: positions, ages, contracts and each player's overall rating (OVR). " +
 		"Want the full scouting report on someone? Click any player's name.";
 
+	/// <summary>While the tour's first player card is open.</summary>
+	public static string PlayerCardText =>
+		"This is where you'll find a player's full detailed stats. Close the player details when you're ready.";
+
+	/// <summary>Last roster tip, after the morale one: time to move on.</summary>
 	public static string LeaveRosterText =>
-		"This is where you'll find a player's full detailed stats. Once you're finished having a look around, " +
-		"head back to the main menu.";
+		"Feel free to look around the roster as long as you like. Once you're finished, hit Back and we'll keep going.";
 
 	public static string OpenStrategyText =>
 		"Now for the fun part: the game plan. Click Game Strategy.";

@@ -54,6 +54,7 @@ public partial class RosterScreen : BaseScreen
 
 	private Team _team = null!;
 	private Season _season = null!;
+	private Control? _moraleHeader;
 
 	public override void _Ready()
 	{
@@ -69,9 +70,11 @@ public partial class RosterScreen : BaseScreen
 
 		if (Tutorial.Step == TutorialStep.OpenRoster)
 			Tutorial.Advance(TutorialStep.ViewPlayer);
-		// (The "full detailed stats" line only shows while a player card is open.)
 		if (Tutorial.Step == TutorialStep.ViewPlayer)
-			ShowTutorialTip();
+			ShowViewPlayerTip();
+		// Reloaded after already opening a card: pick up with the morale tip.
+		else if (Tutorial.Step == TutorialStep.LeaveRoster)
+			ShowMoraleTip();
 	}
 
 	// Tour tip size on this screen. It sits on the right; during the tour the player card opens on the left beside it.
@@ -79,21 +82,35 @@ public partial class RosterScreen : BaseScreen
 	private const int TipFont = 17;
 	private static readonly Vector2 TipImage = new(130, 160);
 
-	/// <summary>Coach Johnson's tour: click a player, then head back.</summary>
-	private void ShowTutorialTip()
+	/// <summary>True once this visit's morale tip has come up (after the first player card is closed).</summary>
+	private bool _moraleTipShown;
+
+	// Coach Johnson's tour on this screen, in order:
+	//   1. "Here's the whole roster... click any player's name."
+	//   2. (card open) "...Close the player details when you're ready."
+	//   3. (card closed) the Morale column, its heading lit up, then Next.
+	//   4. "Once you're finished, hit Back", with the Back button lit up.
+
+	private void ShowViewPlayerTip() =>
+		CoachTip.Show(this, TipCorner.BottomRight, TipWidth, Tutorial.Welcome, Tutorial.ViewPlayerText,
+			fontSize: TipFont, imageSize: TipImage);
+
+	private void ShowPlayerCardTip() =>
+		CoachTip.Show(this, TipCorner.BottomRight, TipWidth, Tutorial.Shrug, Tutorial.PlayerCardText,
+			fontSize: TipFont, imageSize: TipImage);
+
+	private void ShowMoraleTip()
 	{
-		switch (Tutorial.Step)
-		{
-			case TutorialStep.ViewPlayer:
-				CoachTip.Show(this, TipCorner.BottomRight, TipWidth, Tutorial.Welcome, Tutorial.ViewPlayerText,
-					fontSize: TipFont, imageSize: TipImage);
-				break;
-			case TutorialStep.LeaveRoster:
-				CoachTip.Show(this, TipCorner.BottomRight, TipWidth, Tutorial.Shrug, Tutorial.LeaveRosterText,
-					fontSize: TipFont, imageSize: TipImage);
-				break;
-		}
+		_moraleTipShown = true;
+		CoachTip.Show(this, TipCorner.BottomRight, TipWidth, Tutorial.Confident, Tutorial.MoraleText,
+				"Next", ShowLeaveRosterTip, fontSize: TipFont, imageSize: TipImage)
+			.Highlight(_moraleHeader);
 	}
+
+	private void ShowLeaveRosterTip() =>
+		CoachTip.Show(this, TipCorner.BottomRight, TipWidth, Tutorial.HandInPocket, Tutorial.LeaveRosterText,
+				fontSize: TipFont, imageSize: TipImage)
+			.Highlight(GetNode<Button>("%BackButton"));
 
 	/// <summary>Opens a player's ratings card (and, during the tour, moves it along).</summary>
 	private void OpenPlayerCard(Player player)
@@ -111,16 +128,17 @@ public partial class RosterScreen : BaseScreen
 		}).CallDeferred()).CallDeferred();
 
 		if (Tutorial.Step == TutorialStep.ViewPlayer)
-		{
 			Tutorial.Advance(TutorialStep.LeaveRoster);
-			ShowTutorialTip();
-		}
 
-		// His explanation goes with the card: closing it clears his box (the user heads back when they're ready).
+		// Until the morale tip has come up, each card gets the "close it when you're ready" tip, and closing
+		// it brings up the morale tip. After that, cards come and go without changing his tip.
+		if (_moraleTipShown)
+			return;
+		ShowPlayerCardTip();
 		popup.PopupHide += () =>
 		{
-			if (IsInstanceValid(this) && Tutorial.Step == TutorialStep.LeaveRoster)
-				CoachTip.Clear(this);
+			if (IsInstanceValid(this) && Tutorial.Step == TutorialStep.LeaveRoster && !_moraleTipShown)
+				Callable.From(ShowMoraleTip).CallDeferred();
 		};
 	}
 
@@ -164,11 +182,11 @@ public partial class RosterScreen : BaseScreen
 
 		var header = new PanelContainer();
 		header.AddThemeStyleboxOverride("panel", CreateRowStyle(new Color(0, 0, 0, 0)));
-		header.AddChild(BuildCells(
-			CreateSortButton("Name", NameColumn, HorizontalAlignment.Left),
-			Columns.Select((c, i) => i == ReleaseColumn
-				? new Control()
-				: (Control)CreateSortButton(c.Header, i, HorizontalAlignment.Center)).ToArray()));
+		var cells = Columns.Select((c, i) => i == ReleaseColumn
+			? new Control()
+			: (Control)CreateSortButton(c.Header, i, HorizontalAlignment.Center)).ToArray();
+		_moraleHeader = cells[MoraleColumn]; // pointed out during Coach Johnson's tour
+		header.AddChild(BuildCells(CreateSortButton("Name", NameColumn, HorizontalAlignment.Left), cells));
 		container.AddChild(header);
 	}
 

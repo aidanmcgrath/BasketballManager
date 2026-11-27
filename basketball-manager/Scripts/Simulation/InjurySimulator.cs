@@ -14,18 +14,20 @@ public static class InjurySimulator
 	/// Injury chance per game at a given number of minutes played (including overtime).
 	/// Values between points are blended linearly, so one extra minute never causes a big jump.
 	///
-	///   ~5 min: 0.25%   ~15 min: 0.5%   ~25 min: 1%   ~35 min: 1.75%   ~42 min: 4%   48+ min: 7.5%
+	///   ~5 min: 0.2%   ~15 min: 0.4%   ~25 min: 0.8%   ~35 min: 1.4%   ~42 min: 3.2%   48+ min: 6%
+	///
+	/// (20% lower than the original curve, which had teams suffering about 9.5 injuries a season.)
 	/// </summary>
 	private static readonly (int Minutes, double Chance)[] RiskCurve =
 	{
 		(0, 0.0000),
-		(1, 0.0020),
-		(5, 0.0025),
-		(15, 0.0050),
-		(25, 0.0100),
-		(35, 0.0175),
-		(42, 0.0400),
-		(48, 0.0750),
+		(1, 0.0016),
+		(5, 0.0020),
+		(15, 0.0040),
+		(25, 0.0080),
+		(35, 0.0140),
+		(42, 0.0320),
+		(48, 0.0600),
 	};
 
 	/// <summary>
