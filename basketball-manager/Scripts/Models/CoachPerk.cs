@@ -56,28 +56,37 @@ public static class CoachPerks
 		_ => "",
 	};
 
-	/// <summary>What the perk does at <paramref name="level"/> (1-3), e.g. "+25% strategy value".</summary>
-	public static string LevelEffect(this CoachPerk perk, int level) => perk switch
+	/// <summary>
+	/// What the perk does at <paramref name="level"/> (1-3), in words rather than numbers: "Slightly", then
+	/// "Moderately", then "Significantly" (the exact effects stay hidden). The Negotiator's extra offers are
+	/// still spelled out, since they're a count rather than a size.
+	/// </summary>
+	public static string LevelEffect(this CoachPerk perk, int level)
 	{
-		CoachPerk.OffensiveGuru => $"+{Percent(StrategyBoost[level])} to offensive strategies",
-		CoachPerk.DefensiveGuru => $"+{Percent(StrategyBoost[level])} to defensive strategies",
-		CoachPerk.ScoutMaster => level switch
+		string amount = Amount(level);
+		return perk switch
 		{
-			1 => "Slightly improved scouting",
-			2 => "Moderately improved scouting",
-			_ => "Greatly improved scouting",
-		},
-		CoachPerk.Medic => $"{Percent(InjuryReduction[level])} fewer injuries",
-		CoachPerk.Negotiator => level switch
-		{
-			1 => "Slightly better odds of a deal",
-			2 => "+1 offer, moderately better odds",
-			_ => "+2 offers, much better odds",
-		},
-		_ => "",
-	};
+			CoachPerk.OffensiveGuru => $"{amount} stronger offense",
+			CoachPerk.DefensiveGuru => $"{amount} stronger defense",
+			CoachPerk.ScoutMaster => $"{amount} improved scouting",
+			CoachPerk.Medic => $"{amount} fewer injuries",
+			CoachPerk.Negotiator => level switch
+			{
+				1 => $"{amount} better odds of a deal",
+				2 => $"+1 offer, {amount.ToLowerInvariant()} better odds",
+				_ => $"+2 offers, {amount.ToLowerInvariant()} better odds",
+			},
+			_ => "",
+		};
+	}
 
-	private static string Percent(double share) => $"{Math.Round(share * 100)}%";
+	/// <summary>How big a perk level's effect is, in words: Slightly (1), Moderately (2), Significantly (3).</summary>
+	private static string Amount(int level) => level switch
+	{
+		<= 1 => "Slightly",
+		2 => "Moderately",
+		_ => "Significantly",
+	};
 
 	private static int LevelOf(Coach? coach, CoachPerk perk) => coach?.PerkLevel(perk) ?? 0;
 

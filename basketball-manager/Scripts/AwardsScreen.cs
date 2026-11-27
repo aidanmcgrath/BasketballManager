@@ -284,20 +284,6 @@ public partial class AwardsScreen : BaseScreen
 
 		GameSession.FinishOffseasonStage();
 		GameSession.AutoSave();
-
-		if (GameSession.RecentLevelsGained > 0 && GameSession.Coach is { } coach
-			&& _offseason.Awards.Any(a => a.XpEarned > 0))
-		{
-			bool viewingPerks = false;
-			var popup = LevelUpPopup.Show(this, coach, () =>
-			{
-				viewingPerks = true;
-				CoachScreen.ReturnTo = "RetirementScreen";
-				ChangeScreen("CoachScreen");
-			});
-			popup.PopupHide += () => Callable.From(() => { if (!viewingPerks) ChangeScreen("RetirementScreen"); }).CallDeferred();
-			return;
-		}
 		ChangeScreen("RetirementScreen");
 	}
 }

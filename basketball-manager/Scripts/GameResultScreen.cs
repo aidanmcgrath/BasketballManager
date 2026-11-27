@@ -116,22 +116,13 @@ public partial class GameResultScreen : BaseScreen
 		}
 
 		bool needsRotationFix = AddInjuries(side, game, injuries);
-		bool leveledUp = AddCoachXp(side);
+		// (A level-up is noted in the XP section; the hub's Coach's Office button shows "!" while perk points wait.)
+		AddCoachXp(side);
 
 		// --- Footer ---
 		var footer = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
 		footer.AddThemeConstantOverride("separation", 14);
 		content.AddChild(footer);
-
-		if (leveledUp && GameSession.Coach is { } coach)
-		{
-			// Shown once the screen is up, so it opens on top of the result.
-			Callable.From(() => LevelUpPopup.Show(this, coach, () =>
-			{
-				CoachScreen.ReturnTo = playoffs?.IsComplete == true ? "ChampionshipScreen" : "MainHub";
-				Leave("CoachScreen");
-			})).CallDeferred();
-		}
 
 		if (needsRotationFix)
 		{

@@ -357,8 +357,8 @@ public partial class MainHubScreen : BaseScreen
 		}
 		Refresh();
 
-		// Popups one after another: deadline week, then injuries, then a level-up. Any that sends the user to
-		// another screen stops the rest.
+		// Popups one after another: deadline week, then injuries. Any that sends the user to another screen
+		// stops the rest. (Level-ups have no popup: the Coach's Office button shows "!" while points wait.)
 		var popups = new System.Collections.Generic.List<Func<PopupPanel>>();
 		bool leaving = false;
 		if (TakeTradeDeadlineNotice())
@@ -371,8 +371,6 @@ public partial class MainHubScreen : BaseScreen
 				ChangeScreen("GameStrategyScreen");
 			}));
 		}
-		if (GameSession.RecentLevelsGained > 0 && GameSession.Coach is { } coach)
-			popups.Add(() => LevelUpPopup.Show(this, coach, () => ChangeScreen("CoachScreen")));
 		ShowInOrder(popups, 0, () => leaving);
 	}
 
