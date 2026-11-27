@@ -22,6 +22,9 @@ public class Coach
 	/// <summary>True once Coach Johnson's new-season talk has been shown (only before the first new season).</summary>
 	public bool HasSeenNewSeasonTalk { get; set; }
 
+	/// <summary>True once Coach Johnson has explained the Trades screen (shown the first visit).</summary>
+	public bool HasSeenTradesTip { get; set; }
+
 	/// <summary>True once Coach Johnson has explained the in-season free agent list (shown the first visit).</summary>
 	public bool HasSeenFreeAgencyTip { get; set; }
 

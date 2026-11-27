@@ -87,6 +87,14 @@ public static class Tutorial
 		"or is just simply underperforming. One catch, you can only sign them for their asking contract, no negotiation. " +
 		"Younger guys are usually cheap, but older, better veterans may look for more cash.";
 
+	/// <summary>Shown the first time the user opens the Trades screen.</summary>
+	public static string TradesText =>
+		"Welcome to the trade market. You can shop one of your guys and see what other teams offer, or pick out a " +
+		"player around the league and ask what it would take to get him. Teams value players mostly on overall and " +
+		"age, and draft picks count too. Don't be surprised if they hang up on you when you ask about a star. " +
+		"Keep an eye on the salary cap, since teams over it have to match salaries, and get your deals done before " +
+		"the trade deadline in early February.";
+
 	public static string WrapUpText =>
 		"And that's your first game in the books! You know the basics now: check your roster, set your rotation " +
 		"and strategy, and play. I'll pop in from time to time to explain new things as they come up. Good luck out there, " +

@@ -57,6 +57,25 @@ public partial class TradeCenterScreen : BaseScreen
 		_content = GetNode<VBoxContainer>("%Content");
 
 		Refresh();
+		ShowFirstVisitTip();
+	}
+
+	/// <summary>
+	/// The first time here (while trading is open), Coach Johnson explains how trades work. The tip sits on
+	/// the screen itself, so it stays up while the user moves between the menu and the two lists.
+	/// </summary>
+	private void ShowFirstVisitTip()
+	{
+		if (GameSession.Coach is not { HasSeenTradesTip: false } coach || !TradeManager.IsTradingOpen(_league))
+			return;
+		CoachTip.Show(this, TipCorner.BottomRight, 620, Tutorial.HandInPocket, Tutorial.TradesText,
+			"Got It", () =>
+			{
+				coach.HasSeenTradesTip = true;
+				GameSession.AutoSave();
+				CoachTip.Clear(this);
+			},
+			fontSize: 18, imageSize: new Vector2(150, 180));
 	}
 
 	private void OnBackPressed()
