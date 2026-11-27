@@ -63,7 +63,8 @@ public partial class TeamSelectionScreen : BaseScreen
 
 	private void OnTeamSelected(Team team)
 	{
-		GameSession.SelectedTeam = team;
+		// (Also drops the team's morale: a new coach is taking over.)
+		GameSession.ChooseTeamForNewGame(team);
 		ChangeScreen("TeamWelcomeScreen");
 	}
 

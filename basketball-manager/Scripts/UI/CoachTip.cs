@@ -26,7 +26,7 @@ public partial class CoachTip : PanelContainer
 
 	private static readonly Color PulseColor = new(1f, 0.72f, 0.4f);
 
-	private readonly List<(Control Target, Tween Tween)> _highlights = new();
+	private readonly List<(Control Target, Tween Tween, Control Frame)> _highlights = new();
 	private Control _body = null!;
 	private Button _hideButton = null!;
 	private TipCorner _corner;
@@ -77,29 +77,45 @@ public partial class CoachTip : PanelContainer
 	{
 		if (target is null)
 			return this;
-		_highlights.Add((target, Pulse(target)));
+		var (tween, frame) = Pulse(target);
+		_highlights.Add((target, tween, frame));
 		return this;
 	}
 
+	/// <summary>How far the glowing frame sits outside the highlighted control, and its border width.</summary>
+	private const int FrameOutset = 6;
+	private const int FrameBorder = 4;
+
 	/// <summary>
-	/// Makes <paramref name="target"/> glow on and off (the same pulse tips use), with no tip shown. It keeps
-	/// going until the target leaves the screen.
+	/// Makes <paramref name="target"/> stand out (the same effect tips use), with no tip shown: a thick, glowing
+	/// orange frame around it that fades in and out, while the control itself flashes brighter and warmer. It
+	/// keeps going until the target leaves the screen.
 	/// </summary>
-	public static Tween Pulse(Control target)
+	public static (Tween Tween, Control Frame) Pulse(Control target)
 	{
+		var frame = new HighlightFrame(target, FrameOutset, FrameBorder) { Modulate = Colors.Transparent };
+		target.AddChild(frame); // freed along with the target
+
+		// Frame and control pulse together: the frame fades in fully as the control brightens, then both ease
+		// back. Only the control's own drawing is tinted (self-modulate), so the frame keeps its full color.
 		var tween = target.CreateTween().SetLoops();
-		tween.TweenProperty(target, "modulate", PulseColor, 0.6).SetTrans(Tween.TransitionType.Sine);
-		tween.TweenProperty(target, "modulate", Colors.White, 0.6).SetTrans(Tween.TransitionType.Sine);
-		return tween;
+		tween.TweenProperty(frame, "modulate", Colors.White, 0.5).SetTrans(Tween.TransitionType.Sine);
+		tween.Parallel().TweenProperty(target, "self_modulate", PulseColor, 0.5).SetTrans(Tween.TransitionType.Sine);
+		tween.TweenProperty(frame, "modulate", Colors.White with { A = 0.25f }, 0.5).SetTrans(Tween.TransitionType.Sine);
+		tween.Parallel().TweenProperty(target, "self_modulate", Colors.White, 0.5).SetTrans(Tween.TransitionType.Sine);
+		return (tween, frame);
 	}
+
 
 	public override void _ExitTree()
 	{
-		foreach (var (target, tween) in _highlights)
+		foreach (var (target, tween, frame) in _highlights)
 		{
 			tween.Kill();
+			if (IsInstanceValid(frame))
+				frame.QueueFree();
 			if (IsInstanceValid(target))
-				target.Modulate = Colors.White;
+				target.SelfModulate = Colors.White;
 		}
 		_highlights.Clear();
 	}

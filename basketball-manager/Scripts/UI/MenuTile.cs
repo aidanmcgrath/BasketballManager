@@ -43,7 +43,13 @@ public static class MenuTile
 		box.AddChild(UiTheme.CreateLabel(title, 24, enabled ? UiTheme.Text : UiTheme.MutedText));
 		box.AddChild(UiTheme.CreateWrappedLabel(description, Width - 40, 15, UiTheme.MutedText));
 		box.AddChild(new Control { SizeFlagsVertical = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
-		box.AddChild(UiTheme.CreateLabel(status, 16, highlight ? UiTheme.Accent : UiTheme.MutedText));
+		// Too long for one line? Cut short with "…" rather than spilling past the tile (full text on hover).
+		var statusLabel = UiTheme.CreateLabel(status, 16, highlight ? UiTheme.Accent : UiTheme.MutedText);
+		statusLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+		statusLabel.CustomMinimumSize = new Vector2(Width - 40, 0);
+		box.AddChild(statusLabel);
+		if (string.IsNullOrEmpty(button.TooltipText))
+			button.TooltipText = status;
 		return button;
 	}
 

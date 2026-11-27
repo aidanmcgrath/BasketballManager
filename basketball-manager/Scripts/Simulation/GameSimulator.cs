@@ -226,15 +226,18 @@ public static class GameSimulator
 	/// <summary>Strength of <paramref name="team"/> for a game on <paramref name="date"/> (accounts for injuries).</summary>
 	public static double TeamStrength(Team team, DateOnly date) => TeamStrength(Lineup.GetGameMinutes(team, date));
 
-	/// <summary>Minutes-weighted average overall of players who are getting minutes.</summary>
+	/// <summary>
+	/// Minutes-weighted average overall of players who are getting minutes, each adjusted for morale
+	/// (happy players play a little above their rating, unhappy ones below it).
+	/// </summary>
 	private static double TeamStrength(Dictionary<Player, int> gameMinutes)
 	{
 		var active = gameMinutes.Where(kv => kv.Value > 0).ToList();
 		if (active.Count == 0)
-			return gameMinutes.Count > 0 ? gameMinutes.Keys.Average(p => p.Overall) : 0;
+			return gameMinutes.Count > 0 ? gameMinutes.Keys.Average(Morale.EffectiveOverall) : 0;
 
 		double totalMinutes = active.Sum(kv => kv.Value);
-		return active.Sum(kv => kv.Key.Overall * (double)kv.Value) / totalMinutes;
+		return active.Sum(kv => Morale.EffectiveOverall(kv.Key) * kv.Value) / totalMinutes;
 	}
 
 	private static int RollScore(double expected, double varianceMultiplier, Random random) =>
@@ -289,8 +292,11 @@ public static class GameSimulator
 		int twosAttempted = Attempts(twosMade, TwoPointPctMean, TwoPointPctStdDev, 0.38, 0.68, random);
 		int freeThrowsAttempted = Attempts(freeThrowsMade, FreeThrowPctMean, FreeThrowPctStdDev, 0.5, 0.95, random);
 
-		double Usage(PlayerGameStats l) =>
+		// Morale scales a player's share of everything he produces (not turnovers: an unhappy player
+		// doesn't get to hand the ball over less just because he's touching it less).
+		double BaseUsage(PlayerGameStats l) =>
 			l.Minutes * Math.Exp((l.Player.Overall - 75) / OverallUsageScale) * noise[l] * style.Usage(l.Player);
+		double Usage(PlayerGameStats l) => BaseUsage(l) * Morale.StatMultiplier(l.Player);
 		double ThreeShare(PlayerGameStats l) =>
 			Usage(l) * ThreePointTendency[l.Player.Position] * style.ThreePointUsage(l.Player);
 		double TwoShare(PlayerGameStats l) =>
@@ -317,12 +323,12 @@ public static class GameSimulator
 				random.NextGaussian(AssistRateMean + style.AssistRateChange, AssistRateStdDev), 0.4, 0.9)));
 		double Playmaking(PlayerGameStats l) =>
 			l.Minutes * Math.Exp((l.Player.Overall - 75) / OverallAssistScale) * noise[l]
-			* AssistTendency[l.Player.Position] * style.AssistUsage(l.Player);
+			* AssistTendency[l.Player.Position] * style.AssistUsage(l.Player) * Morale.StatMultiplier(l.Player);
 		Distribute(assists, lines, Playmaking, l => l.Assists++, random, MaxAssistShare);
 
 		int turnovers = Math.Clamp(
 			(int)Math.Round(random.NextGaussian(TurnoversMean + style.TurnoversChange, TurnoversStdDev)), 4, 28);
-		Distribute(turnovers, lines, Usage, l => l.Turnovers++, random, MaxTurnoverShare);
+		Distribute(turnovers, lines, BaseUsage, l => l.Turnovers++, random, MaxTurnoverShare);
 	}
 
 	/// <summary>Rebounds, steals and blocks for <paramref name="team"/>, based on what <paramref name="opponent"/> did.</summary>
@@ -334,7 +340,8 @@ public static class GameSimulator
 		if (lines.Count == 0)
 			return;
 
-		double Floor(PlayerGameStats l) => l.Minutes * noise[l];
+		// Happier players crash the boards and play defense harder (see Morale).
+		double Floor(PlayerGameStats l) => l.Minutes * noise[l] * Morale.StatMultiplier(l.Player);
 
 		// Offensive rebounds come from the team's own misses.
 		double offensiveRate = Math.Clamp(

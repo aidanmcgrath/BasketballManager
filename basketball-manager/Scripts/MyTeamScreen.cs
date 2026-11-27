@@ -65,15 +65,18 @@ public partial class MyTeamScreen : BaseScreen
 		_strategyTile = MenuTile.Create(
 			"Game Strategy",
 			"Set your rotation's minutes and your offensive and defensive game plans.",
+			// Offense, then defense (spelled out on hover): with the words "offense"/"defense" added, the longest
+			// pair ("Run Through Star" + "Box-and-One") doesn't fit the tile.
 			rotationProblem
 				? "Rotation needs fixing!"
-				: $"{_team.OffensiveStrategy.DisplayName()} offense  ·  {_team.DefensiveStrategy.DisplayName()} defense",
+				: $"{_team.OffensiveStrategy.DisplayName()}  ·  {_team.DefensiveStrategy.DisplayName()}",
 			highlight: rotationProblem,
 			onPressed: () =>
 			{
 				GameStrategyScreen.ReturnTo = "MyTeamScreen";
 				ChangeScreen("GameStrategyScreen");
 			});
+		_strategyTile.TooltipText = $"Offense: {_team.OffensiveStrategy.DisplayName()}\nDefense: {_team.DefensiveStrategy.DisplayName()}";
 		tiles.AddChild(_strategyTile);
 
 		// Trades: open until the deadline (highlighted in its last week).

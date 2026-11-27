@@ -25,10 +25,12 @@ public partial class RosterScreen : BaseScreen
 		("RPG", 70),
 		("Salary", 110),
 		("Contract", 100),
+		("Morale", 80),
 		("", 90), // Release button (not sortable)
 	};
 
-	private const int ReleaseColumn = 8;
+	private const int MoraleColumn = 8;
+	private const int ReleaseColumn = 9;
 
 	/// <summary>Shown in stat columns for players who haven't played yet this season.</summary>
 	private const string NoStat = "—";
@@ -236,6 +238,7 @@ public partial class RosterScreen : BaseScreen
 			5 => PerGame(s => s.ReboundsPerGame),
 			6 => player.Salary,
 			7 => player.ContractYearsRemaining,
+			MoraleColumn => player.Morale,
 			_ => player.Overall,
 		};
 	}
@@ -299,9 +302,27 @@ public partial class RosterScreen : BaseScreen
 				StatLabel(stats, s => s.ReboundsPerGame),
 				CellLabel(player.SalaryDisplay),
 				CellLabel(player.ContractDisplay),
+				MoraleLabel(player),
 				CreateReleaseButton(player)));
 			rows.AddChild(row);
 		}
+	}
+
+	/// <summary>
+	/// Morale as a percentage: red when low (under 40%), green when high (70%+), plain in between. Hovering
+	/// shows the minutes he expects.
+	/// </summary>
+	private static Label MoraleLabel(Player player)
+	{
+		int morale = (int)System.Math.Round(player.Morale);
+		var color = morale < 40 ? UiTheme.Injury : morale >= 70 ? new Color(0.45f, 0.85f, 0.45f) : UiTheme.Text;
+		var label = CellLabel($"{morale}%", color);
+		int expected = global::Morale.ExpectedMinutes(player);
+		label.TooltipText = expected > 0
+			? $"Expects about {expected} minutes a game. Wins, losses and playing time change morale."
+			: "Wins, losses and playing time change morale.";
+		label.MouseFilter = MouseFilterEnum.Stop;
+		return label;
 	}
 
 	private Button CreateReleaseButton(Player player)

@@ -65,6 +65,9 @@ public class Player
 		set => _assignedMinutes = Math.Clamp(value, 0, MaxMinutesPerGame);
 	}
 
+	/// <summary>How happy the player is, 0-100 (60 is neutral). Affects how well he plays; see <see cref="global::Morale"/>.</summary>
+	public double Morale { get; set; } = global::Morale.Neutral;
+
 	/// <summary>The player's current or most recent injury. Use <see cref="IsInjuredOn"/> to check if it still applies.</summary>
 	public Injury? Injury { get; set; }
 

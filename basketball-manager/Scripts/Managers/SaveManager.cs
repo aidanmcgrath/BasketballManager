@@ -266,7 +266,8 @@ public static class SaveManager
 		Salary = p.Salary,
 		ContractYearsRemaining = p.ContractYearsRemaining,
 		AssignedMinutes = p.AssignedMinutes,
-		Ratings = Enum.GetValues<RatingType>().Select(r => p.Ratings.Get(r)).ToArray(),
+		Morale = p.Morale,
+		Ratings =Enum.GetValues<RatingType>().Select(r => p.Ratings.Get(r)).ToArray(),
 		Career = p.CareerHistory,
 		Injury = p.Injury is null ? null : ToData(p.Injury, id),
 	};
@@ -479,6 +480,8 @@ public static class SaveManager
 			Salary = d.Salary,
 			ContractYearsRemaining = d.ContractYearsRemaining,
 			AssignedMinutes = d.AssignedMinutes,
+			// Saves from before morale: everyone's neutral.
+			Morale = d.Morale ?? global::Morale.Neutral,
 			CareerHistory = d.Career ?? new CareerStats(),
 		};
 		var ratingTypes = Enum.GetValues<RatingType>();
@@ -685,6 +688,9 @@ public static class SaveManager
 		public decimal Salary { get; set; }
 		public int ContractYearsRemaining { get; set; }
 		public int AssignedMinutes { get; set; }
+
+		/// <summary>Morale 0-100, or null in saves from before morale (treated as neutral, 60).</summary>
+		public double? Morale { get; set; }
 		public int[] Ratings { get; set; } = Array.Empty<int>();
 		public InjuryData? Injury { get; set; }
 

@@ -84,6 +84,18 @@ public static class GameSession
 		RecentLevelsGained = 0;
 	}
 
+	/// <summary>
+	/// After any game is played: if it was one of the user's, the coach gets XP and the players' morale
+	/// moves (win/loss and playing time).
+	/// </summary>
+	private static void AfterGamePlayed(Game game, bool postseason)
+	{
+		if (SelectedTeam is not { } team || !game.Involves(team))
+			return;
+		Morale.AfterGame(game, team);
+		AwardGameXp(game, postseason);
+	}
+
 	/// <summary>XP for one of the user's games (regular season or postseason).</summary>
 	private static void AwardGameXp(Game game, bool postseason)
 	{
@@ -113,9 +125,28 @@ public static class GameSession
 		SelectedTeam = null;
 		Coach = null;
 		SaveSlot = saveSlot;
+		_newCoachMorale = null;
 		TradeDeadlineWeekReached = false;
 		ClearRecentXp();
 		return League;
+	}
+
+	/// <summary>The morale the chosen team had before the new-coach drop (undone if the user picks another team).</summary>
+	private static (Team Team, Dictionary<Player, double> Before)? _newCoachMorale;
+
+	/// <summary>
+	/// The user picks their team for a new game. Its players don't want to play for a brand-new coach: morale
+	/// drops to about 30% on average (see <see cref="Morale.ApplyNewCoach"/>).
+	/// </summary>
+	public static void ChooseTeamForNewGame(Team team)
+	{
+		if (_newCoachMorale is { } previous)
+		{
+			foreach (var (player, morale) in previous.Before)
+				player.Morale = morale;
+		}
+		_newCoachMorale = (team, Morale.ApplyNewCoach(team, Random.Shared));
+		SelectedTeam = team;
 	}
 
 	/// <summary>Replaces the current game with one loaded from a save slot.</summary>
@@ -495,7 +526,7 @@ public static class GameSession
 		foreach (var game in games)
 		{
 			GameSimulator.Simulate(game, random);
-			AwardGameXp(game, postseason: true);
+			AfterGamePlayed(game, postseason: true);
 		}
 		// Postseason stats are kept out of the regular-season totals.
 		playoffs.Advance();
@@ -638,7 +669,7 @@ public static class GameSession
 		{
 			GameSimulator.Simulate(game, random);
 			season.RecordGameStats(game);
-			AwardGameXp(game, postseason: false);
+			AfterGamePlayed(game, postseason: false);
 		}
 	}
 }

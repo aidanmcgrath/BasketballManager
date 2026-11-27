@@ -44,6 +44,8 @@ public static class LeagueFactory
 		var league = new League(teams, season);
 		// Unsigned players available to sign during the season.
 		RosterMoves.TopUpFreeAgentPool(league, random);
+		// Every player (real or made up) starts with a league-typical morale of about 55-65%.
+		Morale.AssignLeagueMorale(teams.SelectMany(t => t.Roster).Concat(league.FreeAgents), random);
 		return league;
 	}
 
