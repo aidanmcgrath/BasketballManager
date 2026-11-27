@@ -9,6 +9,7 @@ public enum CoachPerk
 	ScoutMaster,
 	Medic,
 	Negotiator,
+	PersonalityHire,
 }
 
 /// <summary>
@@ -36,6 +37,14 @@ public static class CoachPerks
 	private static readonly int[] ExtraOffers = { 0, 0, 1, 2 };
 	private static readonly double[] MinimumDiscount = { 0, 0.02, 0.05, 0.08 };
 
+	/// <summary>
+	/// Personality Hire: morale gains are this much bigger, and morale losses this much smaller. For a team
+	/// winning half its games, that's roughly +8 / +16 / +25 morale over a season for players getting the
+	/// minutes they want (worth about +0.25 / +0.5 / +0.75 team overall by season's end): worth having, but it
+	/// can't paper over a losing team or a bad rotation.
+	/// </summary>
+	private static readonly double[] MoraleSwing = { 0, 0.08, 0.16, 0.25 };
+
 	public static string DisplayName(this CoachPerk perk) => perk switch
 	{
 		CoachPerk.OffensiveGuru => "Offensive Guru",
@@ -43,6 +52,7 @@ public static class CoachPerks
 		CoachPerk.ScoutMaster => "Scout Master",
 		CoachPerk.Medic => "Medic",
 		CoachPerk.Negotiator => "The Negotiator",
+		CoachPerk.PersonalityHire => "Personality Hire",
 		_ => perk.ToString(),
 	};
 
@@ -53,6 +63,7 @@ public static class CoachPerks
 		CoachPerk.ScoutMaster => "Your scouts know the draft class better: more accurate estimates and narrower overall ranges for prospects.",
 		CoachPerk.Medic => "A better training staff keeps your players healthy: fewer injuries for your team.",
 		CoachPerk.Negotiator => "Players are easier to sign: they'll settle for less, and later levels give you extra offers.",
+		CoachPerk.PersonalityHire => "Your players like playing for you: their morale rises faster after wins and good minutes, and drops less after losses.",
 		_ => "",
 	};
 
@@ -70,6 +81,7 @@ public static class CoachPerks
 			CoachPerk.DefensiveGuru => $"{amount} stronger defense",
 			CoachPerk.ScoutMaster => $"{amount} improved scouting",
 			CoachPerk.Medic => $"{amount} fewer injuries",
+			CoachPerk.PersonalityHire => $"{amount} better team morale",
 			CoachPerk.Negotiator => level switch
 			{
 				1 => $"{amount} better odds of a deal",
@@ -106,6 +118,16 @@ public static class CoachPerks
 
 	private static double Boost(double points, double boost) =>
 		points >= 0 ? points * (1 + boost) : points / (1 + boost);
+
+	/// <summary>
+	/// Personality Hire: a morale change after a game, scaled up if it's a gain and down if it's a loss.
+	/// No effect without the perk (and AI coaches have no perks).
+	/// </summary>
+	public static double AdjustMoraleChange(Coach? coach, double change)
+	{
+		double swing = MoraleSwing[LevelOf(coach, CoachPerk.PersonalityHire)];
+		return change >= 0 ? change * (1 + swing) : change * (1 - swing);
+	}
 
 	/// <summary>Multiplier on a player's injury chance (1 = no Medic perk).</summary>
 	public static double InjuryRiskMultiplier(Coach? coach) =>

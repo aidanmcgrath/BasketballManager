@@ -112,6 +112,8 @@ public static class Morale
 				else if (expected > 0 && shortBy <= 0)
 					change += GainForExpectedMinutes;
 			}
+			// The coach's Personality Hire perk makes gains bigger and losses smaller.
+			change = CoachPerks.AdjustMoraleChange(team.HeadCoach, change);
 			player.Morale = Math.Round(Math.Clamp(player.Morale + change, Min, Max), 1);
 		}
 	}
