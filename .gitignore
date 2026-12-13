@@ -14,6 +14,13 @@ obj/
 export_presets.cfg
 /build/
 /exports/
+*.exe
+*.pck
+*.zip
+data_*/
+
+# Claude Code per-machine settings
+.claude/settings.local.json
 
 # OS clutter
 .DS_Store
